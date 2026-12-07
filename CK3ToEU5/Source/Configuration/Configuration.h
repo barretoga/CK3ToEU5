@@ -63,7 +63,8 @@ class Configuration: commonItems::parser
 	{
 		Mapper = 1,		// The big ones, by vassal_splitoff.txt.
 		No = 2,			// None; every realm is one country.
-		DukesAndUp = 3 // Every duke and above directly under an independent ruler.
+		DukesAndUp = 3, // Every duke and above directly under an independent ruler.
+		EveryVassal = 4 // Every landed vassal down to the counts, each a subject of its own direct liege.
 	};
 
 	enum class DEVELOPMENT

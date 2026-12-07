@@ -69,6 +69,8 @@ l_english:
  NO: "No"
  SPLITVASSALS: "Which CK3 vassals become EU5 subjects?"
  SPLITVASSALSTIP: "Vassals that stay are annexed into their liege's country."
+ SPLITV4: "Every vassal, down to the counts"
+ SPLITV4TIP: "Every landed vassal becomes a subject of its direct liege, as in CK3: a count under a duke under a king is the duke's subject, the duke the king's. Baronies stay with their county."
  SPLITV1: "Large ones, by vassal_splitoff.txt [recommended]"
  SPLITV1TIP: "Vassals one tier below their liege holding a large share of its land."
  SPLITV3: "Every duke and above"

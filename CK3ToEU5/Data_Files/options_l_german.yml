@@ -69,6 +69,8 @@ l_german:
  NO: "Nein"
  SPLITVASSALS: "Welche CK3-Vasallen werden zu EU5-Untertanen?"
  SPLITVASSALSTIP: "Verbleibende Vasallen werden dem Land ihres Lehnsherrn angegliedert."
+ SPLITV4: "Alle Vasallen, bis zu den Grafen"
+ SPLITV4TIP: "Jeder Vasall mit Land wird Untertan seines direkten Lehnsherrn, wie in CK3: ein Graf unter einem Herzog unter einem König ist Untertan des Herzogs, der Herzog der des Königs. Baronien bleiben bei ihrer Grafschaft."
  SPLITV1: "Die großen, nach vassal_splitoff.txt [Empfohlen]"
  SPLITV1TIP: "Vasallen eine Stufe unter ihrem Lehnsherrn, die einen großen Teil seines Landes halten."
  SPLITV3: "Alle Herzöge und höher"

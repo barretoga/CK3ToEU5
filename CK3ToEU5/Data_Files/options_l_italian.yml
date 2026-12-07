@@ -69,6 +69,8 @@ l_italian:
  NO: "No"
  SPLITVASSALS: "Quali vassalli di CK3 diventano sudditi in EU5?"
  SPLITVASSALSTIP: "I vassalli rimanenti vengono annessi al paese del loro signore."
+ SPLITV4: "Tutti i vassalli, fino ai conti"
+ SPLITV4TIP: "Ogni vassallo con terre diventa suddito del suo signore diretto, come in CK3: un conte sotto un duca sotto un re è suddito del duca, il duca del re. Le baronie restano con la loro contea."
  SPLITV1: "I grandi, secondo vassal_splitoff.txt [consigliato]"
  SPLITV1TIP: "Vassalli di un rango sotto il loro signore che ne tengono gran parte delle terre."
  SPLITV3: "Tutti i duchi e superiori"

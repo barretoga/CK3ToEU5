@@ -183,10 +183,16 @@ option = {
 	tooltip = SPLITVASSALSTIP
 	radioSelector = {
 		radioOption = {
+			name = 4
+			displayName = SPLITV4
+			tooltip = SPLITV4TIP
+			default = true
+		}
+		radioOption = {
 			name = 1
 			displayName = SPLITV1
 			tooltip = SPLITV1TIP
-			default = true
+			default = false
 		}
 		radioOption = {
 			name = 3

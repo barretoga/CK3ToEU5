@@ -78,7 +78,9 @@ bool EU5::DiplomacyManager::canBecomeSubject(const std::string& subject, const s
 	return true;
 }
 
-void EU5::DiplomacyManager::importSubjects(const std::map<std::string, std::shared_ptr<Country>>& countries, const date& startDate)
+void EU5::DiplomacyManager::importSubjects(const std::map<std::string, std::shared_ptr<Country>>& countries,
+	 const date& startDate,
+	 const std::function<bool(const Country& overlord)>& takesSamantas)
 {
 	Log(LogLevel::Info) << "-> Sorting out who answers to whom.";
 	const auto& titleTags = getTitleTags(countries);
@@ -90,6 +92,7 @@ void EU5::DiplomacyManager::importSubjects(const std::map<std::string, std::shar
 	};
 
 	auto vassals = 0;
+	auto samantas = 0;
 	for (const auto& [tag, country]: countries)
 	{
 		const auto& title = country->getSourceTitle();
@@ -98,9 +101,12 @@ void EU5::DiplomacyManager::importSubjects(const std::map<std::string, std::shar
 		const auto& overlord = findTag(title->getGeneratedLiege());
 		if (!canBecomeSubject(tag, overlord, overlords))
 			continue;
-		agreements.emplace_back(Agreement{"dependency", overlord, tag, "vassal", startDate});
+		const auto samanta = takesSamantas && countries.contains(overlord) && takesSamantas(*countries.at(overlord));
+		agreements.emplace_back(Agreement{"dependency", overlord, tag, samanta ? "samanta" : "vassal", startDate});
 		overlords.emplace(tag, overlord);
 		++vassals;
+		if (samanta)
+			++samantas;
 	}
 
 	auto tributaries = 0;
@@ -116,7 +122,7 @@ void EU5::DiplomacyManager::importSubjects(const std::map<std::string, std::shar
 		overlords.emplace(tag, overlord);
 		++tributaries;
 	}
-	Log(LogLevel::Info) << "<> " << vassals << " vassals and " << tributaries << " tributaries.";
+	Log(LogLevel::Info) << "<> " << vassals << " vassals (" << samantas << " of them samantas) and " << tributaries << " tributaries.";
 }
 
 void EU5::DiplomacyManager::importHRE(const std::shared_ptr<CK3::Title>& hreTitle, const std::map<std::string, std::shared_ptr<Country>>& countries)

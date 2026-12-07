@@ -59,6 +59,8 @@ class TitleManager: commonItems::parser
 	void filterIndependentTitles();
 	void splitVassals(double splitoffFactor);
 	void splitDukesAndUp(); // instead of splitVassals
+	// Instead of splitVassals: every landed vassal down to the counts becomes a subject of its direct liege, nested as in CK3.
+	void splitEveryVassal();
 	// A ruler's independent titles become one realm, his primary title's. A crown that isn't de jure part of it - a king of Castile
 	// who is king of Sicily - stays a country of its own with its land, in personal union, if the caller allows the realm unions.
 	void formPersonalUnions(const std::function<bool(const Title& realm)>& allowsUnions);

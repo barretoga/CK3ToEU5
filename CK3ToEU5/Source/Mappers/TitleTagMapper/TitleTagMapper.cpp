@@ -93,12 +93,20 @@ std::string mappers::TitleTagMapper::generateNewTag()
 		{
 			generatedTagSuffix = '0';
 			++generatedTagMidfix;
-			if (generatedTagMidfix == ':')
+			if (generatedTagMidfix == (generatedTagMidfixStart == '0' ? ':' : '['))
 			{
-				generatedTagMidfix = '0';
+				generatedTagMidfix = generatedTagMidfixStart;
 				--generatedTagPrefix;
 				if (generatedTagPrefix < 'A')
-					throw std::runtime_error("TitleTagMapper ran out of generated tags. That's 9000+ countries, what did you do?");
+				{
+					// Every count a country can take more than 9000 tags. Once the digits are spent, go round again with a letter in the
+					// middle: ZA0 to ZZZ, then YA0 and down. EU5's own tags are all letters, and the reserved list keeps us off them.
+					if (generatedTagMidfixStart != '0')
+						throw std::runtime_error("TitleTagMapper ran out of generated tags. That's 33000+ countries, what did you do?");
+					generatedTagMidfixStart = 'A';
+					generatedTagMidfix = 'A';
+					generatedTagPrefix = 'Z';
+				}
 			}
 		}
 

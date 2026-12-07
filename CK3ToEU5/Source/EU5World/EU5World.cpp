@@ -1,5 +1,6 @@
 #include "EU5World.h"
 #include "Log.h"
+#include <algorithm>
 #include <ranges>
 
 EU5::World::World(const Configuration& configuration, const CK3::World& sourceWorld)
@@ -228,7 +229,18 @@ void EU5::World::convertCK3World(const CK3::World& sourceWorld, const Configurat
 		for (const auto& [key, texts]: artManager.getLocalizations())
 			localizations[key] = texts;
 	}
-	diplomacyManager.importSubjects(countryManager.getCountries(), startDate);
+	diplomacyManager.importSubjects(countryManager.getCountries(), startDate, [this](const Country& overlord) {
+		// Indian cultures get the samanta advance, and EU5 lets no country with it hold vassals: theirs are samantas.
+		const auto& culture = overlord.getDetails().culture;
+		if (culture.empty())
+			return false;
+		if (const auto& groups = cultureLoader.getCultureGroups(culture); groups)
+			return std::ranges::find(*groups, "indian_group") != groups->end();
+		for (const auto& newCulture: cultureManager.getNewCultures())
+			if (newCulture.key == culture)
+				return std::ranges::find(newCulture.cultureGroups, "indian_group") != newCulture.cultureGroups.end();
+		return false;
+	});
 	diplomacyManager.importHRE(sourceWorld.getHRETitle(), countryManager.getCountries());
 	diplomacyManager.importCatholicChurch(countryManager.getCountries());
 	switch (config.celestial)

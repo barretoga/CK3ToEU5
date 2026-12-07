@@ -47,6 +47,7 @@ class TitleTagMapper: commonItems::parser
 
 	char generatedTagPrefix = 'Z';
 	char generatedTagMidfix = '0';
+	char generatedTagMidfixStart = '0'; // '0' for the digit pass, 'A' for the letter pass after it.
 	char generatedTagSuffix = '0';
 };
 } // namespace mappers

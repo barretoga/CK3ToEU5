@@ -769,6 +769,87 @@ void CK3::TitleManager::splitDukesAndUp()
 	liberateVassals(newIndeps);
 }
 
+void CK3::TitleManager::splitEveryVassal()
+{
+	// As flookieMookie's fork does it: every landed vassal down to the counts becomes a country, the subject of its direct liege.
+	// A count under a duke under a king is the duke's subject, and the duke the king's. Each liege's land is walked down to the
+	// first titles someone else holds; those are its vassals, and their land is theirs. A vassal ruler holding several titles under
+	// the same liege (two duchies, a duchy and a stray county) rules them as one country, under his primary title. Baronies stay
+	// with their county. Released vassals join the worklist, so their own vassals are released in turn.
+	std::vector<std::shared_ptr<Title>> worklist;
+	for (const auto& title: independentTitles | std::views::values)
+		worklist.emplace_back(title);
+
+	auto released = 0;
+	auto merged = 0;
+	for (std::size_t index = 0; index < worklist.size(); ++index)
+	{
+		const auto liege = worklist[index]; // a copy: the worklist grows below.
+		if (!liege->getHolder())
+			continue;
+		const auto liegeHolderID = liege->getHolder()->getID();
+
+		std::map<long long, std::vector<std::shared_ptr<Title>>> vassalTitles; // vassal holder -> his topmost titles under this liege
+		std::vector<std::shared_ptr<Title>> toVisit;
+		std::set<long long> seen;
+		for (const auto& vassal: liege->getDFVassals() | std::views::values)
+			if (vassal)
+				toVisit.emplace_back(vassal);
+		while (!toVisit.empty())
+		{
+			const auto title = toVisit.back();
+			toVisit.pop_back();
+			if (!seen.emplace(title->getID()).second)
+				continue;
+			const auto& holder = title->getHolder();
+			if (holder && holder->getID() != liegeHolderID && title->getLevel() >= LEVEL::COUNTY && !isVirtualCounty(title->getName()) &&
+				 !isCardinalTitle(title->getName()))
+			{
+				vassalTitles[holder->getID()].emplace_back(title);
+				continue; // what's under it is the vassal's.
+			}
+			for (const auto& vassal: title->getDFVassals() | std::views::values)
+				if (vassal)
+					toVisit.emplace_back(vassal);
+		}
+
+		for (const auto& held: vassalTitles | std::views::values)
+		{
+			if (std::ranges::all_of(held, [](const std::shared_ptr<Title>& title) {
+					 return title->coalesceDFCounties().empty();
+				 }))
+				continue; // Nothing to rule.
+
+			auto primary = held.front()->getHolder()->getPrimaryTitle();
+			if (!primary || std::ranges::none_of(held, [&primary](const std::shared_ptr<Title>& title) {
+					 return title->getID() == primary->getID();
+				 }))
+				primary = *std::ranges::max_element(held, {}, [](const std::shared_ptr<Title>& title) {
+					return title->getLevel();
+				});
+
+			for (const auto& title: held)
+			{
+				if (title->getID() == primary->getID())
+					continue;
+				title->grantIndependence();
+				title->setDFLiege(primary);
+				primary->addDFVassal(title);
+				++merged;
+			}
+
+			primary->grantIndependence();
+			liege->addGeneratedVassal(primary);
+			primary->setGeneratedLiege(liege);
+			independentTitles.emplace(primary->getName(), primary);
+			worklist.emplace_back(primary);
+			++released;
+		}
+	}
+	Log(LogLevel::Info) << "<> " << released << " vassals, counts and up, became subjects of their lieges (" << merged
+							  << " secondary titles ruled from their holder's primary).";
+}
+
 namespace
 {
 bool isDeJureUnder(const std::shared_ptr<CK3::Title>& title, const std::shared_ptr<CK3::Title>& liege)

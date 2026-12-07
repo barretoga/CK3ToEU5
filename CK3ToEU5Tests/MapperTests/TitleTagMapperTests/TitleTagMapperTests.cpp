@@ -125,6 +125,22 @@ TEST(Mappers_TitleTagMapperTests, GeneratedTagsRollOverDigitsLettersAndPrefix)
 	EXPECT_EQ("Y00", mapper.getTagForTitle("d_three"));
 }
 
+TEST(Mappers_TitleTagMapperTests, GeneratedTagsGoRoundAgainWithLettersOnceTheDigitsAreSpent)
+{
+	// Every vassal a country can take more than the 9360 digit tags. Then ZA0 and on.
+	mappers::TitleTagMapper mapper;
+	std::set<std::string> reserved;
+	for (char prefix = 'A'; prefix <= 'Z'; ++prefix)
+		for (const auto midfix: std::string("0123456789"))
+			for (const auto suffix: std::string("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+				reserved.insert(std::string{prefix, midfix, suffix});
+	reserved.insert("ZA0");
+	mapper.registerReservedTags(reserved);
+
+	EXPECT_EQ("ZA1", mapper.getTagForTitle("c_one"));
+	EXPECT_EQ("ZA2", mapper.getTagForTitle("c_two"));
+}
+
 TEST(Mappers_TitleTagMapperTests, LinksWithoutTagAreSkipped)
 {
 	std::stringstream input;

@@ -350,6 +350,51 @@ TEST(CK3World_TitleProcessingTests, dukesAndUpAreAllSplitOffButNotTheirOwnVassal
 	EXPECT_THAT(tribal.independentNames(), testing::UnorderedElementsAre("e_big"));
 }
 
+TEST(CK3World_TitleProcessingTests, everyVassalDownToCountsBecomesASubjectOfItsDirectLiege)
+{
+	// A king with his own county and duchy; a duke (2) with his own county and a count (3) under him; a count (4) directly under
+	// the king, with a barony someone else (5) holds; a second duke (6) holding two duchies and a stray county under the king;
+	// a noble family and a duchy with no land (7).
+	ProcessedWorld world(
+		 "1={ landed_data={ domain={ 1 } government=feudal_government } } 2={ } 3={ } 4={ } 5={ } 6={ landed_data={ domain={ 31 30 32 } } } 7={ }",
+		 "1={ key=k_realm holder=1 }"
+		 "2={ key=c_king holder=1 de_facto_liege=1 } 3={ key=d_royal holder=1 de_facto_liege=1 } 4={ key=c_royal holder=1 de_facto_liege=3 }"
+		 "10={ key=d_duke holder=2 de_facto_liege=1 } 11={ key=c_duke holder=2 de_facto_liege=10 } 12={ key=c_subcount holder=3 de_facto_liege=10 }"
+		 "20={ key=c_count holder=4 de_facto_liege=1 } 21={ key=b_baron holder=5 de_facto_liege=20 }"
+		 "30={ key=d_first holder=6 de_facto_liege=1 } 31={ key=d_second holder=6 de_facto_liege=1 } 32={ key=c_stray holder=6 de_facto_liege=1 }"
+		 "33={ key=c_first holder=6 de_facto_liege=30 } 34={ key=c_second holder=6 de_facto_liege=31 }"
+		 "40={ key=c_nf_family holder=7 de_facto_liege=1 } 41={ key=d_empty holder=7 de_facto_liege=1 }",
+		 "",
+		 "");
+	world.titles.filterIndependentTitles();
+	world.titles.splitEveryVassal();
+
+	// Duke 6's primary title is d_second, the first in his domain, so d_first and c_stray are ruled from it.
+	EXPECT_THAT(world.independentNames(), testing::UnorderedElementsAre("k_realm", "d_duke", "c_subcount", "c_count", "d_second"));
+	EXPECT_EQ("k_realm", world.title("d_duke")->getGeneratedLiege()->getName());
+	EXPECT_EQ("d_duke", world.title("c_subcount")->getGeneratedLiege()->getName()); // nested, as in CK3.
+	EXPECT_EQ("k_realm", world.title("c_count")->getGeneratedLiege()->getName());
+	EXPECT_EQ("k_realm", world.title("d_second")->getGeneratedLiege()->getName());
+	EXPECT_THAT(world.title("k_realm")->getGeneratedVassals(),
+		 testing::UnorderedElementsAre(testing::Key("d_duke"), testing::Key("c_count"), testing::Key("d_second")));
+	EXPECT_THAT(world.title("d_duke")->getGeneratedVassals(), testing::ElementsAre(testing::Key("c_subcount")));
+
+	// What stays: the king's own land, the duke's own county, the baron's barony, the second duke's other titles.
+	EXPECT_EQ("d_royal", world.title("c_royal")->getDFLiege()->getName());
+	EXPECT_EQ("d_duke", world.title("c_duke")->getDFLiege()->getName());
+	EXPECT_EQ("c_count", world.title("b_baron")->getDFLiege()->getName());
+	EXPECT_EQ("d_second", world.title("d_first")->getDFLiege()->getName());
+	EXPECT_EQ("d_second", world.title("c_stray")->getDFLiege()->getName());
+	EXPECT_FALSE(world.title("c_subcount")->getDFLiege());
+	EXPECT_FALSE(world.title("d_duke")->getDFLiege());
+
+	world.titles.congregateDFCounties();
+	EXPECT_THAT(world.title("d_second")->getOwnedDFCounties(),
+		 testing::UnorderedElementsAre(testing::Key("c_first"), testing::Key("c_second"), testing::Key("c_stray")));
+	EXPECT_THAT(world.title("d_duke")->getOwnedDFCounties(), testing::UnorderedElementsAre(testing::Key("c_duke")));
+	EXPECT_THAT(world.title("k_realm")->getOwnedDFCounties(), testing::UnorderedElementsAre(testing::Key("c_king"), testing::Key("c_royal")));
+}
+
 TEST(CK3World_TitleProcessingTests, celestialEmpireIsHeldChina)
 {
 	ProcessedWorld held("1={ }", "1={ key=h_china holder=1 }", "", "");

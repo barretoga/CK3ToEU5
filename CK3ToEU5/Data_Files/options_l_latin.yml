@@ -69,6 +69,8 @@ l_latin:
  NO: "Noli agere"
  SPLITVASSALS: "Quae tributaria CK3 subdita EU5 fiant?"
  SPLITVASSALSTIP: "Tributaria reliqua in terram domini sui adiunguntur."
+ SPLITV4: "Omnia tributaria, usque ad comites"
+ SPLITV4TIP: "Omne tributarium terram tenens subditum domini sui proximi fit, ut in CK3: comes sub duce sub rege subditus ducis est, dux regis. Baroniae cum comitatu suo manent."
  SPLITV1: "Magna, ex vassal_splitoff.txt [optio melior]"
  SPLITV1TIP: "Tributaria gradu uno sub domino, quae magnam partem terrae eius tenent."
  SPLITV3: "Omnes duces et superiores"

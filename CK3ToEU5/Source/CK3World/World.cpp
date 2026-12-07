@@ -77,6 +77,8 @@ CK3::World::World(const std::shared_ptr<Configuration>& theConfiguration, const 
 		Log(LogLevel::Info) << ">< Splitting vassals disabled by configuration.";
 	else if (theConfiguration->configBlock.splitVassals == Configuration::SPLITVASSALS::DukesAndUp)
 		titleManager.splitDukesAndUp();
+	else if (theConfiguration->configBlock.splitVassals == Configuration::SPLITVASSALS::EveryVassal)
+		titleManager.splitEveryVassal();
 	else
 	{
 		mappers::VassalSplitoffMapper vassalSplitoffMapper;

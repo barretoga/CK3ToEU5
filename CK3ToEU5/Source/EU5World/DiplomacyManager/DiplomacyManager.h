@@ -3,6 +3,7 @@
 #include "Date.h"
 #include "EU5Agreement.h"
 #include "RelationMapper/RelationMapper.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -34,7 +35,11 @@ class Country;
 class DiplomacyManager
 {
   public:
-	void importSubjects(const std::map<std::string, std::shared_ptr<Country>>& countries, const date& startDate);
+	// takesSamantas: an overlord EU5 forbids vassals (Indian cultures get the samanta advance; subject_types/vassal.txt) holds its
+	// CK3 vassals as samantas instead.
+	void importSubjects(const std::map<std::string, std::shared_ptr<Country>>& countries,
+		 const date& startDate,
+		 const std::function<bool(const Country& overlord)>& takesSamantas = {});
 	void importHRE(const std::shared_ptr<CK3::Title>& hreTitle, const std::map<std::string, std::shared_ptr<Country>>& countries);
 	void importCatholicChurch(const std::map<std::string, std::shared_ptr<Country>>& countries);
 	// Without a Celestial Emperor in CK3, whoever holds fallbackLocation gets the Mandate; with no fallbackLocation, nobody does.

@@ -248,3 +248,29 @@ TEST(EU5World_DiplomacyManagerTests, rulersRivalriesFriendshipsAndGrudgesCarryOv
 			  EU5::Opinion{"CAS", "NAV", "opinion_good_relations"},
 			  EU5::Opinion{"POR", "CAS", "opinion_angry"}));
 }
+
+TEST(EU5World_DiplomacyManagerTests, overlordsThatMayNotHoldVassalsHoldSamantas)
+{
+	// EU5 lets no country with the samanta advance (Indian cultures) hold vassals: theirs are samantas. Nested subjects keep
+	// their own overlord's kind.
+	const std::map<std::string, std::shared_ptr<EU5::Country>> countries{{"DEL", makeRealm("DEL", 1, {"delhi"})},
+		 {"MEW", makeRealm("MEW", 2, {"chittor"})},
+		 {"ROM", makeRealm("ROM", 3, {"roma"})},
+		 {"TUS", makeRealm("TUS", 4, {"firenze"})},
+		 {"PIS", makeRealm("PIS", 5, {"pisa"})}};
+	countries.at("DEL")->getDetails().culture = "hindustani";
+	countries.at("ROM")->getDetails().culture = "roman";
+	countries.at("MEW")->getSourceTitle()->setGeneratedLiege(countries.at("DEL")->getSourceTitle());
+	countries.at("TUS")->getSourceTitle()->setGeneratedLiege(countries.at("ROM")->getSourceTitle());
+	countries.at("PIS")->getSourceTitle()->setGeneratedLiege(countries.at("TUS")->getSourceTitle());
+
+	EU5::DiplomacyManager diplomacy;
+	diplomacy.importSubjects(countries, date("1337.4.1"), [](const EU5::Country& overlord) {
+		return overlord.getDetails().culture == "hindustani";
+	});
+
+	EXPECT_THAT(diplomacy.getAgreements(),
+		 testing::UnorderedElementsAre(EU5::Agreement{"dependency", "DEL", "MEW", "samanta", date("1337.4.1")},
+			  EU5::Agreement{"dependency", "ROM", "TUS", "vassal", date("1337.4.1")},
+			  EU5::Agreement{"dependency", "TUS", "PIS", "vassal", date("1337.4.1")}));
+}

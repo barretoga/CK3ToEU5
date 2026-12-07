@@ -218,7 +218,18 @@ TEST(ConfigurationTests, VassalsCanBeSplitDukesAndUpAndUnknownSplitsFallBackToTh
 	std::stringstream unknownInput;
 	unknownInput << "CK3directory = \"TestFiles/ck3installation\"\n";
 	unknownInput << "EU5directory = \"TestFiles/eu5installation\"\n";
-	unknownInput << "split_vassals = \"4\"\n";
+	unknownInput << "split_vassals = \"5\"\n";
 	const auto unknown = Configuration(unknownInput, converterVersion);
 	EXPECT_EQ(Configuration::SPLITVASSALS::Mapper, unknown.configBlock.splitVassals);
+}
+
+TEST(ConfigurationTests, EveryVassalCanBeSplit)
+{
+	const commonItems::ConverterVersion converterVersion;
+	std::stringstream input;
+	input << "CK3directory = \"TestFiles/ck3installation\"\n";
+	input << "EU5directory = \"TestFiles/eu5installation\"\n";
+	input << "split_vassals = \"4\"\n";
+	const auto configuration = Configuration(input, converterVersion);
+	EXPECT_EQ(Configuration::SPLITVASSALS::EveryVassal, configuration.configBlock.splitVassals);
 }

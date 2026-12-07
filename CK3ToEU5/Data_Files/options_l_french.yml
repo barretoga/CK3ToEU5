@@ -69,6 +69,8 @@ l_french:
  NO: "Non"
  SPLITVASSALS: "Quels vassaux de CK3 deviennent des sujets dans EU5?"
  SPLITVASSALSTIP: "Les vassaux restants sont annexés au pays de leur suzerain."
+ SPLITV4: "Tous les vassaux, jusqu'aux comtes"
+ SPLITV4TIP: "Chaque vassal terrien devient le sujet de son suzerain direct, comme dans CK3 : un comte sous un duc sous un roi est le sujet du duc, le duc celui du roi. Les baronnies restent avec leur comté."
  SPLITV1: "Les grands, selon vassal_splitoff.txt [recommandé]"
  SPLITV1TIP: "Les vassaux d'un rang sous leur suzerain qui tiennent une grande part de ses terres."
  SPLITV3: "Tous les ducs et au-dessus"
