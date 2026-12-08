@@ -395,6 +395,33 @@ TEST(CK3World_TitleProcessingTests, everyVassalDownToCountsBecomesASubjectOfItsD
 	EXPECT_THAT(world.title("k_realm")->getOwnedDFCounties(), testing::UnorderedElementsAre(testing::Key("c_king"), testing::Key("c_royal")));
 }
 
+TEST(CK3World_TitleProcessingTests, vassalsReleasedInsideTheEmpireStayInTheEmpire)
+{
+	// Kingdoms kept whole: Bohemia is a member, and so is its Margrave of Moravia once released. The Emperor's own count in Linz
+	// too. France is no part of it.
+	ProcessedWorld every(hreCharacters, hreTitles, hreClay, hreCounties);
+	every.titles.flagHREProvinces("e_hre");
+	every.titles.shatterHRE(false);
+	every.titles.filterIndependentTitles();
+	every.titles.splitEveryVassal();
+
+	EXPECT_EQ("k_bohemia", every.title("d_moravia")->getGeneratedLiege()->getName());
+	EXPECT_TRUE(every.title("d_moravia")->isInHRE());
+	EXPECT_EQ("d_austria", every.title("c_linz")->getGeneratedLiege()->getName());
+	EXPECT_TRUE(every.title("c_linz")->isInHRE());
+	EXPECT_FALSE(every.title("k_france")->isInHRE());
+
+	// Alfonso's own split does the same.
+	ProcessedWorld dukes(hreCharacters, hreTitles, hreClay, hreCounties);
+	dukes.titles.flagHREProvinces("e_hre");
+	dukes.titles.shatterHRE(false);
+	dukes.titles.filterIndependentTitles();
+	dukes.titles.splitDukesAndUp();
+
+	EXPECT_EQ("k_bohemia", dukes.title("d_moravia")->getGeneratedLiege()->getName());
+	EXPECT_TRUE(dukes.title("d_moravia")->isInHRE());
+}
+
 TEST(CK3World_TitleProcessingTests, celestialEmpireIsHeldChina)
 {
 	ProcessedWorld held("1={ }", "1={ key=h_china holder=1 }", "", "");

@@ -841,6 +841,8 @@ void CK3::TitleManager::splitEveryVassal()
 			primary->grantIndependence();
 			liege->addGeneratedVassal(primary);
 			primary->setGeneratedLiege(liege);
+			if (liege->isInHRE() || liege->isHREEmperor())
+				primary->setInHRE(); // The land of an Empire member's vassals is the Empire's too.
 			independentTitles.emplace(primary->getName(), primary);
 			worklist.emplace_back(primary);
 			++released;
@@ -944,6 +946,8 @@ void CK3::TitleManager::liberateVassals(const std::map<std::string, std::shared_
 		const auto liege = vassal->getDFLiege();
 		liege->addGeneratedVassal(vassal);
 		vassal->setGeneratedLiege(liege);
+		if (liege->isInHRE() || liege->isHREEmperor())
+			vassal->setInHRE(); // The land of an Empire member's vassals is the Empire's too.
 		vassal->grantIndependence();
 		independentTitles.emplace(vassalName, vassal);
 	}
