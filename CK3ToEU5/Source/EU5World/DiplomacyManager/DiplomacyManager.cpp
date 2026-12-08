@@ -119,20 +119,21 @@ void EU5::DiplomacyManager::importSubjects(const std::map<std::string, std::shar
 		const auto& overlord = findTag(title->getHolder()->getSuzerain()->getPrimaryTitle());
 		if (!canBecomeSubject(tag, overlord, overlords))
 			continue;
-		// EU5's tributaries are tribes (subject_types/tributary.txt), unless their overlord is a steppe horde. CK3 takes tribute
-		// from settled realms too; EU5 would drop those on the first day, after we had dragged them into their overlord's wars and
-		// taken their rivals away. They stay free from the start.
+		// EU5's tributaries are tribes (subject_types/tributary.txt), unless their overlord is a steppe horde; EU5 would drop any
+		// other on the first day. CK3 takes tribute from settled realms too, and those become EU5's own kind of settled subject: a
+		// vassal, or a samanta where the overlord may not hold vassals.
+		std::string subjectType = "tributary";
 		if (country->getDetails().governmentType != "tribe" && countries.at(overlord)->getDetails().governmentType != "steppe_horde")
 		{
+			subjectType = takesSamantas && takesSamantas(*countries.at(overlord)) ? "samanta" : "vassal";
 			++settledTributaries;
-			continue;
 		}
-		agreements.emplace_back(Agreement{"dependency", overlord, tag, "tributary", startDate});
+		agreements.emplace_back(Agreement{"dependency", overlord, tag, subjectType, startDate});
 		overlords.emplace(tag, overlord);
 		++tributaries;
 	}
-	Log(LogLevel::Info) << "<> " << vassals << " vassals (" << samantas << " of them samantas) and " << tributaries << " tributaries. "
-							  << settledTributaries << " settled CK3 tributaries stay free: EU5's tributaries are tribes, or a horde's.";
+	Log(LogLevel::Info) << "<> " << vassals << " vassals (" << samantas << " of them samantas) and " << tributaries << " tributaries, "
+							  << settledTributaries << " of them settled and so vassals or samantas: EU5's tributaries are tribes, or a horde's.";
 }
 
 void EU5::DiplomacyManager::importHRE(const std::shared_ptr<CK3::Title>& hreTitle, const std::map<std::string, std::shared_ptr<Country>>& countries)

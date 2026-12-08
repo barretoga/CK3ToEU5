@@ -275,20 +275,25 @@ TEST(EU5World_DiplomacyManagerTests, overlordsThatMayNotHoldVassalsHoldSamantas)
 			  EU5::Agreement{"dependency", "TUS", "PIS", "vassal", date("1337.4.1")}));
 }
 
-TEST(EU5World_DiplomacyManagerTests, tributariesAreTribesOrAHordes)
+TEST(EU5World_DiplomacyManagerTests, tributariesAreTribesOrAHordesAndSettledOnesVassals)
 {
-	// EU5 keeps a tributary only if it is a tribe, or its overlord a steppe horde. A settled CK3 tributary of a settled realm stays
-	// free rather than vanish on the first day.
+	// EU5 keeps a tributary only if it is a tribe, or its overlord a steppe horde. A settled CK3 tributary of a settled realm is a
+	// vassal instead, or a samanta where the overlord may hold no vassals.
 	const std::map<std::string, std::shared_ptr<EU5::Country>> countries{{"BYZ", makeRealm("BYZ", 1, {"constantinople"})},
 		 {"ALN", makeRealm("ALN", 2, {"alania"})},
 		 {"SER", makeRealm("SER", 3, {"beograd"})},
 		 {"GOL", makeRealm("GOL", 4, {"sarai"})},
-		 {"RYA", makeRealm("RYA", 5, {"ryazan"})}};
+		 {"RYA", makeRealm("RYA", 5, {"ryazan"})},
+		 {"DEL", makeRealm("DEL", 6, {"delhi"})},
+		 {"MEW", makeRealm("MEW", 7, {"chittor"})}};
 	countries.at("BYZ")->getDetails().governmentType = "monarchy";
 	countries.at("ALN")->getDetails().governmentType = "tribe";
 	countries.at("SER")->getDetails().governmentType = "monarchy";
 	countries.at("GOL")->getDetails().governmentType = "steppe_horde";
 	countries.at("RYA")->getDetails().governmentType = "monarchy";
+	countries.at("DEL")->getDetails().governmentType = "monarchy";
+	countries.at("DEL")->getDetails().culture = "hindustani";
+	countries.at("MEW")->getDetails().governmentType = "monarchy";
 
 	const auto suzerainOf = [&countries](const std::string& tag) {
 		std::stringstream input("landed_data={ domain={ 1 } }");
@@ -296,13 +301,17 @@ TEST(EU5World_DiplomacyManagerTests, tributariesAreTribesOrAHordes)
 		suzerain->getDomain()->setDomain({countries.at(tag)->getSourceTitle()});
 		return suzerain;
 	};
-	for (const auto& [tributary, overlord]: std::map<std::string, std::string>{{"ALN", "BYZ"}, {"SER", "BYZ"}, {"RYA", "GOL"}})
+	for (const auto& [tributary, overlord]: std::map<std::string, std::string>{{"ALN", "BYZ"}, {"SER", "BYZ"}, {"RYA", "GOL"}, {"MEW", "DEL"}})
 		countries.at(tributary)->getSourceTitle()->getHolder()->setSuzerain(suzerainOf(overlord));
 
 	EU5::DiplomacyManager diplomacy;
-	diplomacy.importSubjects(countries, date("1337.4.1"));
+	diplomacy.importSubjects(countries, date("1337.4.1"), [](const EU5::Country& overlord) {
+		return overlord.getDetails().culture == "hindustani";
+	});
 
 	EXPECT_THAT(diplomacy.getAgreements(),
 		 testing::UnorderedElementsAre(EU5::Agreement{"dependency", "BYZ", "ALN", "tributary", date("1337.4.1")},
-			  EU5::Agreement{"dependency", "GOL", "RYA", "tributary", date("1337.4.1")}));
+			  EU5::Agreement{"dependency", "BYZ", "SER", "vassal", date("1337.4.1")},
+			  EU5::Agreement{"dependency", "GOL", "RYA", "tributary", date("1337.4.1")},
+			  EU5::Agreement{"dependency", "DEL", "MEW", "samanta", date("1337.4.1")}));
 }
