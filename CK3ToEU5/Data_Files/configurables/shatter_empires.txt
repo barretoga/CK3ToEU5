@@ -10,6 +10,12 @@
 
 # The mammoths of a 1326 observer save, by counties held de facto: h_china 612, e_mongolia 236, e_arabia 192,
 # e_guinea 176, e_hindustan 134, e_ilkhanate 120. (e_hre 154 has its own rules; e_japan 108 is a single country in EU5.)
-# With h_china shattered there is no celestial emperor, and so no Middle Kingdom at the start. Warlord era.
+# h_china is in keep_emperors below: shattered, it loses its vassals, but the emperor keeps the Middle Kingdom. Take it out of
+# keep_emperors for a warlord era with no celestial emperor at the start.
 
 shatter_empires = { h_china e_mongolia e_arabia e_guinea e_hindustan e_ilkhanate }
+
+# Empires listed in keep_emperors still lose their vassals when shattered, whichever option shatters them, but not their title:
+# the emperor's own land stays an empire, EU5 rank and all. EU5 gives Byzantium and China mechanics of their own, and the steppe
+# hordes too; any empire whose ruler becomes a steppe horde in EU5 is kept this way even when it isn't listed here.
+keep_emperors = { e_byzantium h_eastern_roman_empire e_golden_horde e_mongol_empire h_china e_china }

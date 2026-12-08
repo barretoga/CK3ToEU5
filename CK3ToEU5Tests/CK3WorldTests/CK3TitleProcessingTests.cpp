@@ -268,6 +268,43 @@ TEST(CK3World_TitleProcessingTests, empiresCanBeShattered)
 	EXPECT_FALSE(world.title("d_small")->getDFLiege());
 }
 
+TEST(CK3World_TitleProcessingTests, keptEmperorsLoseTheirVassalsButNotTheirEmpire)
+{
+	// Byzantium (1) holds Greece, with a duke (3) under it, and Thrace; Bulgaria's king (2) is his vassal. Another empire (4) is
+	// shattered the usual way.
+	const std::string characters = "1={ landed_data={ domain={ 1 2 3 5 } } } 2={ landed_data={ domain={ 10 11 } } } 3={ landed_data={ domain={ 4 } } }"
+											 " 4={ landed_data={ domain={ 20 21 } } }";
+	const std::string titles =
+		 "1={ key=e_byzantium holder=1 } 2={ key=k_greece holder=1 de_facto_liege=1 } 3={ key=d_thrace holder=1 de_facto_liege=1 }"
+		 "4={ key=d_morea holder=3 de_facto_liege=2 } 5={ key=c_byzantion holder=1 de_facto_liege=3 }"
+		 "10={ key=k_bulgaria holder=2 de_facto_liege=1 } 11={ key=d_bulgaria holder=2 de_facto_liege=10 }"
+		 "20={ key=e_other holder=4 } 21={ key=k_other holder=4 de_facto_liege=20 }";
+	const auto keepsByzantium = [](const CK3::Title& empire) {
+		return empire.getName() == "e_byzantium";
+	};
+
+	ProcessedWorld kingdoms(characters, titles, "", "");
+	kingdoms.titles.shatterEmpires(false, false, mappers::ShatterEmpiresMapper(), keepsByzantium); // all, keeping kingdoms.
+	EXPECT_TRUE(kingdoms.title("e_byzantium")->getHolder());
+	EXPECT_FALSE(kingdoms.title("k_bulgaria")->getDFLiege()); // his vassal goes,
+	EXPECT_EQ("e_byzantium", kingdoms.title("k_greece")->getDFLiege()->getName()); // his own land stays,
+	EXPECT_EQ("e_byzantium", kingdoms.title("d_thrace")->getDFLiege()->getName());
+	EXPECT_EQ("k_greece", kingdoms.title("d_morea")->getDFLiege()->getName()); // and a kept kingdom keeps its vassals.
+	EXPECT_FALSE(kingdoms.title("e_other")->getHolder());
+	kingdoms.titles.filterIndependentTitles();
+	EXPECT_THAT(kingdoms.independentNames(), testing::Contains("e_byzantium"));
+	EXPECT_THAT(kingdoms.independentNames(), testing::Not(testing::Contains("e_other")));
+
+	ProcessedWorld duchies(characters, titles, "", "");
+	duchies.titles.shatterEmpires(false, true, mappers::ShatterEmpiresMapper(), keepsByzantium); // all, down to duchies.
+	EXPECT_TRUE(duchies.title("e_byzantium")->getHolder());
+	EXPECT_FALSE(duchies.title("k_bulgaria")->getHolder()); // a vassal kingdom breaks up,
+	EXPECT_FALSE(duchies.title("d_bulgaria")->getDFLiege());
+	EXPECT_EQ("e_byzantium", duchies.title("k_greece")->getDFLiege()->getName()); // the emperor's own stays his,
+	EXPECT_FALSE(duchies.title("d_morea")->getDFLiege());									 // without its vassals.
+	EXPECT_EQ("e_byzantium", duchies.title("d_thrace")->getDFLiege()->getName());
+}
+
 TEST(CK3World_TitleProcessingTests, papalAndOrthodoxKingdomsSurviveShattering)
 {
 	ProcessedWorld world("1={ landed_data={ domain={ 1 } } } 2={ landed_data={ domain={ 2 3 } } }",

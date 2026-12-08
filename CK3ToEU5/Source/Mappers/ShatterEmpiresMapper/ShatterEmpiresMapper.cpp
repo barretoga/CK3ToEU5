@@ -25,5 +25,9 @@ void mappers::ShatterEmpiresMapper::registerKeys()
 		for (const auto& empire: commonItems::getStrings(theStream))
 			empires.insert(empire);
 	});
+	registerKeyword("keep_emperors", [this](std::istream& theStream) {
+		for (const auto& empire: commonItems::getStrings(theStream))
+			keptEmpires.insert(empire);
+	});
 	registerRegex(commonItems::catchallRegex, commonItems::ignoreItem);
 }

@@ -54,7 +54,12 @@ class TitleManager: commonItems::parser
 	// processing, in this order
 	void flagHREProvinces(const std::optional<std::string>& hreTitleName);
 	void shatterHRE(bool shatterKingdoms) const;
-	void shatterEmpires(bool onlyListedEmpires, bool shatterKingdoms, const mappers::ShatterEmpiresMapper& shatterEmpiresMapper) const;
+	// keepsEmperor: an empire for which it says yes (Byzantium, the steppe hordes, China, whose EU5 countries have mechanics of their
+	// own) loses its vassals but not its title. The emperor's own land stays an empire, rank and all.
+	void shatterEmpires(bool onlyListedEmpires,
+		 bool shatterKingdoms,
+		 const mappers::ShatterEmpiresMapper& shatterEmpiresMapper,
+		 const std::function<bool(const Title& empire)>& keepsEmperor = {}) const;
 	void flagCelestialEmpire();
 	void filterIndependentTitles();
 	void splitVassals(double splitoffFactor);
@@ -77,7 +82,7 @@ class TitleManager: commonItems::parser
   private:
 	void registerKeys(const commonItems::Color::Factory& colorFactory);
 	void transcribeDynamicRanks() const;
-	int shatterEmpire(const std::shared_ptr<Title>& empire, bool shatterKingdoms) const;
+	int shatterEmpire(const std::shared_ptr<Title>& empire, bool shatterKingdoms, const std::function<bool(const Title& empire)>& keepsEmperor) const;
 	static void restoreDeJureTies(const std::map<long long, std::shared_ptr<Character>>& afflictedPeople);
 	void liberateVassals(const std::map<std::string, std::shared_ptr<Title>>& newIndeps);
 
