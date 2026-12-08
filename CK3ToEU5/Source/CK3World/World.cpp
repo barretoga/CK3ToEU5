@@ -54,20 +54,11 @@ CK3::World::World(const std::shared_ptr<Configuration>& theConfiguration, const 
 		Log(LogLevel::Info) << ">< Empire shattering disabled by configuration.";
 	else
 	{
-		// The file's shatter_empires list counts only for "Custom"; its keep_emperors list always does.
 		mappers::ShatterEmpiresMapper shatterEmpiresMapper;
 		const auto onlyListed = theConfiguration->configBlock.shatterEmpires == Configuration::SHATTER_EMPIRES::Custom;
-		shatterEmpiresMapper.loadMappingRules("configurables/shatter_empires.txt");
-		mappers::GovernmentMapper governmentMapper;
-		governmentMapper.loadMappingRules("configurables/government_map.txt");
-		titleManager.shatterEmpires(onlyListed,
-			 theConfiguration->configBlock.shatterLevel == Configuration::SHATTER_LEVEL::Duchy,
-			 shatterEmpiresMapper,
-			 [&shatterEmpiresMapper, &governmentMapper](const Title& empire) {
-				 // Byzantium and China as listed, and every steppe horde: EU5 gives them mechanics of their own, which want an empire.
-				 return shatterEmpiresMapper.keepsEmperor(empire.getName()) ||
-						  governmentMapper.getEU5GovernmentType(empire.getHolderGovernment(), empire.getName()) == "steppe_horde";
-			 });
+		if (onlyListed)
+			shatterEmpiresMapper.loadMappingRules("configurables/shatter_empires.txt");
+		titleManager.shatterEmpires(onlyListed, theConfiguration->configBlock.shatterLevel == Configuration::SHATTER_LEVEL::Duchy, shatterEmpiresMapper);
 	}
 	Log(LogLevel::Info) << "-- Kowtow to Celestial Empire";
 	titleManager.flagCelestialEmpire();

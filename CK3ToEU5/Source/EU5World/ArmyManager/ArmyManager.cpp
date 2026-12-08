@@ -23,7 +23,7 @@ std::string EU5::ArmyManager::pickUnitType(const std::string& governmentType)
 
 void EU5::ArmyManager::importArmies(const std::map<std::string, std::shared_ptr<Country>>& countries, const CK3::MilitaryManager& militaryManager)
 {
-	Log(LogLevel::Info) << "-> Marching out the armies of those at war.";
+	Log(LogLevel::Info) << "-> Marching out the armies of those at war, and the hordes.";
 	auto subunits = 0;
 	for (const auto& [tag, country]: countries)
 	{
@@ -31,15 +31,20 @@ void EU5::ArmyManager::importArmies(const std::map<std::string, std::shared_ptr<
 		if (!title || !title->getHolder())
 			continue;
 		const auto holderID = title->getHolder()->getID();
-		if (!militaryManager.isAtWar(holderID))
-			continue;
 		const auto& details = country->getDetails();
+		// A horde is an army-based country: it lives in its army, so it always has one, at war or not.
+		const auto isHorde = details.countryType == "army";
+		const auto atWar = militaryManager.isAtWar(holderID);
+		if (!atWar && !isHorde)
+			continue;
 		if (details.capital.empty())
 		{
-			Log(LogLevel::Warning) << tag << " is at war but has no capital to muster an army in.";
+			Log(LogLevel::Warning) << tag << " has an army to muster but no capital to muster it in.";
 			continue;
 		}
-		const auto count = menToSubunits(militaryManager.getRaisedMen(holderID));
+		auto count = atWar ? menToSubunits(militaryManager.getRaisedMen(holderID)) : 0;
+		if (isHorde)
+			count = std::max(count, hordeSubunits);
 		if (!count)
 			continue; // At war, but nobody in the field.
 		armies.emplace_back(Army{tag, details.capital, pickUnitType(details.governmentType), count});

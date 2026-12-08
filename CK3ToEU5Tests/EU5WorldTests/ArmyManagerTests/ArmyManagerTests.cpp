@@ -74,3 +74,35 @@ TEST(EU5World_ArmyManagerTests, onlyThoseAtWarWithMenInTheFieldGetArmies)
 	EXPECT_EQ("a_footmen", fra.unitType);
 	EXPECT_EQ(3, fra.subunits);
 }
+
+TEST(EU5World_ArmyManagerTests, hordesAlwaysHaveTheirHost)
+{
+	// An army-based country lives in its army: a horde at peace still gets one, and one at war at least as big.
+	CK3::MilitaryManager military;
+	std::stringstream units("1={ owner=2 }");
+	std::stringstream armies("army_regiments={ 1={ cached={ current=3000 } army=1 } } armies={ 1={ unit=1 } }");
+	std::stringstream wars("active_wars={ 1={ attacker={ participants={ { character=2 } } } defender={ participants={ { character=3 } } } } }");
+	military.loadUnits(units);
+	military.loadArmies(armies);
+	military.loadWars(wars);
+
+	const std::map<std::string, std::shared_ptr<EU5::Country>> countries{{"GLH", makeCountry("GLH", 1, "sarai", "steppe_horde")},
+		 {"CHG", makeCountry("CHG", 2, "almaliq", "steppe_horde")},
+		 {"KAZ", makeCountry("KAZ", 4, "kazan")}};
+	countries.at("GLH")->getDetails().countryType = "army";
+	countries.at("CHG")->getDetails().countryType = "army";
+
+	EU5::ArmyManager armyManager;
+	armyManager.importArmies(countries, military);
+
+	ASSERT_EQ(2, armyManager.getArmies().size()); // KAZ is at peace and no horde.
+	const auto& chg = armyManager.getArmies()[0];	 // at war with 3000 men, but a horde's host is bigger.
+	EXPECT_EQ("CHG", chg.tag);
+	EXPECT_EQ("a_horsemen", chg.unitType);
+	EXPECT_EQ(EU5::ArmyManager::hordeSubunits, chg.subunits);
+	const auto& glh = armyManager.getArmies()[1]; // at peace.
+	EXPECT_EQ("GLH", glh.tag);
+	EXPECT_EQ("sarai", glh.location);
+	EXPECT_EQ(EU5::ArmyManager::hordeSubunits, glh.subunits);
+}
+

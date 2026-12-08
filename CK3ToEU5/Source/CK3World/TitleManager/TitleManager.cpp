@@ -550,8 +550,7 @@ void CK3::TitleManager::shatterHRE(const bool shatterKingdoms) const
 
 void CK3::TitleManager::shatterEmpires(const bool onlyListedEmpires,
 	 const bool shatterKingdoms,
-	 const mappers::ShatterEmpiresMapper& shatterEmpiresMapper,
-	 const std::function<bool(const Title& empire)>& keepsEmperor) const
+	 const mappers::ShatterEmpiresMapper& shatterEmpiresMapper) const
 {
 	// Hegemonies first, as they hold empires, then empires. With a custom list, whatever is listed, regardless of level.
 	for (const auto targetLevel: {LEVEL::HEGEMONY, LEVEL::EMPIRE})
@@ -568,28 +567,25 @@ void CK3::TitleManager::shatterEmpires(const bool onlyListedEmpires,
 				continue; // listed non-hegemonies go in the second pass.
 			if (title->getDFVassals().empty() || !title->getHolder())
 				continue;
-			const auto releasedCount = shatterEmpire(title, shatterKingdoms, keepsEmperor);
-			Log(LogLevel::Info) << "<> " << titleName << " shattered, " << releasedCount << " members released"
-									  << (title->getHolder() ? ", the emperor keeping the empire." : ".");
+			const auto releasedCount = shatterEmpire(title, shatterKingdoms);
+			Log(LogLevel::Info) << "<> " << titleName << " shattered, " << releasedCount << " members released, the emperor keeping the empire.";
 		}
 	}
 }
 
-int CK3::TitleManager::shatterEmpire(const std::shared_ptr<Title>& empire,
-	 const bool shatterKingdoms,
-	 const std::function<bool(const Title& empire)>& keepsEmperor) const
+int CK3::TitleManager::shatterEmpire(const std::shared_ptr<Title>& empire, const bool shatterKingdoms) const
 {
 	std::map<long long, std::shared_ptr<Character>> brickedPeople;
 	std::map<long long, std::shared_ptr<Title>> members;
 	std::map<long long, std::shared_ptr<Title>> brickList;
 	auto releasedCount = 0;
 
-	// An emperor who keeps his empire keeps what he holds himself under it; only his vassals go. A kingdom of his own loses its
-	// vassals too when we shatter down to duchies, but stays his and the empire's.
-	const auto keepEmperor = empire->getHolder() && keepsEmperor && keepsEmperor(*empire);
+	// Shattering breaks an empire's hold on its vassals, not the empire: the emperor keeps his title and what he holds himself under
+	// it, so his country is still an empire, with the empire's name and tag. A kingdom of his own loses its vassals too when we
+	// shatter down to duchies, but stays his and the empire's.
 	const auto emperorID = empire->getHolder() ? empire->getHolder()->getID() : 0;
-	const auto isEmperors = [keepEmperor, emperorID](const std::shared_ptr<Title>& title) {
-		return keepEmperor && title->getHolder() && title->getHolder()->getID() == emperorID;
+	const auto isEmperors = [emperorID](const std::shared_ptr<Title>& title) {
+		return emperorID && title->getHolder() && title->getHolder()->getID() == emperorID;
 	};
 
 	for (const auto& [vassalID, vassal]: empire->getDFVassals())
@@ -613,8 +609,9 @@ int CK3::TitleManager::shatterEmpire(const std::shared_ptr<Title>& empire,
 			members.emplace(vassalID, vassal);
 		else if (level == LEVEL::EMPIRE)
 		{
-			// We're shattering a hegemony; its empires go down with it.
-			releasedCount += shatterEmpire(vassal, shatterKingdoms, keepsEmperor);
+			// We're shattering a hegemony; its empires shatter with it, and go free as empires of their own.
+			releasedCount += shatterEmpire(vassal, shatterKingdoms);
+			members.emplace(vassalID, vassal);
 			Log(LogLevel::Info) << "<> " << vassal->getName() << " shattered along with " << empire->getName() << ".";
 		}
 		else if (level == LEVEL::KINGDOM)
@@ -641,12 +638,6 @@ int CK3::TitleManager::shatterEmpire(const std::shared_ptr<Title>& empire,
 	for (const auto& member: members | std::views::values)
 		member->grantIndependence();
 
-	if (!keepEmperor)
-	{
-		if (empire->getHolder())
-			brickedPeople.emplace(empire->getHolder()->getID(), empire->getHolder());
-		empire->brickTitle();
-	}
 	restoreDeJureTies(brickedPeople);
 	return releasedCount + static_cast<int>(members.size());
 }

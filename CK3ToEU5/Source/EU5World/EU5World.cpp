@@ -243,6 +243,17 @@ void EU5::World::convertCK3World(const CK3::World& sourceWorld, const Configurat
 	});
 	diplomacyManager.importHRE(sourceWorld.getHRETitle(), countryManager.getCountries());
 	diplomacyManager.importCatholicChurch(countryManager.getCountries());
+	diplomacyManager.importGuelphsAndGhibellines(countryManager.getCountries(), [this](const Country& country) {
+		// guelphs_io and ghibellines_io's can_join_trigger: capital in Italy, a Christian religion.
+		const auto& details = country.getDetails();
+		if (details.capital.empty() || !regionManager.locationIsInRegion(details.capital, "italy_region"))
+			return false;
+		if (const auto& religion = religionLoader.getAllReligions().find(details.religion); religion != religionLoader.getAllReligions().end())
+			return religion->second.group == "christian";
+		return std::ranges::any_of(cultureManager.getNewReligions(), [&details](const NewReligion& religion) {
+			return religion.key == details.religion && religion.group == "christian";
+		});
+	});
 	switch (config.celestial)
 	{
 		case Configuration::CELESTIAL::Beijing:

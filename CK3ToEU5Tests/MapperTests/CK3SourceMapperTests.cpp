@@ -33,20 +33,6 @@ TEST(Mappers_ShatterEmpiresMapperTests, empiresCanBeListed)
 	EXPECT_FALSE(mapper.isEmpireShatterable("e_hre"));
 }
 
-TEST(Mappers_ShatterEmpiresMapperTests, keptEmperorsCanBeListed)
-{
-	std::stringstream input;
-	input << "shatter_empires = { e_japan }\n";
-	input << "keep_emperors = { e_byzantium h_china }\n";
-	mappers::ShatterEmpiresMapper mapper;
-	mapper.loadMappingRules(input);
-
-	EXPECT_TRUE(mapper.keepsEmperor("e_byzantium"));
-	EXPECT_TRUE(mapper.keepsEmperor("h_china"));
-	EXPECT_FALSE(mapper.keepsEmperor("e_japan"));
-	EXPECT_FALSE(mapper.isEmpireShatterable("e_byzantium")); // keeping is not shattering.
-}
-
 TEST(Mappers_ShatterEmpiresMapperTests, nothingListedShattersNothing)
 {
 	const mappers::ShatterEmpiresMapper mapper;

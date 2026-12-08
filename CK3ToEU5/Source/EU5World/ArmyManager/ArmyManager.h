@@ -32,6 +32,7 @@ class ArmyManager
   public:
 	static constexpr int menPerSubunit = 1000;
 	static constexpr int maxSubunits = 40; // CK3 doomstacks don't fit EU5 at its start.
+	static constexpr int hordeSubunits = 10; // A horde at peace still rides: the host it lives in.
 
 	void importArmies(const std::map<std::string, std::shared_ptr<Country>>& countries, const CK3::MilitaryManager& militaryManager);
 

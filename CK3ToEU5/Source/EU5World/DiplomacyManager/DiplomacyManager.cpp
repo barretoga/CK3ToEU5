@@ -109,31 +109,41 @@ void EU5::DiplomacyManager::importSubjects(const std::map<std::string, std::shar
 			++samantas;
 	}
 
+	// A suzerain's country is his primary title's, or, should that title have gone into another, the highest country he rules.
+	std::map<long long, std::string> rulerTags;
+	std::map<long long, CK3::LEVEL> rulerLevels;
+	for (const auto& [tag, country]: countries)
+		if (const auto& title = country->getSourceTitle(); title && title->getHolder())
+		{
+			const auto rulerID = title->getHolder()->getID();
+			if (!rulerTags.contains(rulerID) || title->getLevel() > rulerLevels.at(rulerID))
+			{
+				rulerTags[rulerID] = tag;
+				rulerLevels[rulerID] = title->getLevel();
+			}
+		}
+
 	auto tributaries = 0;
-	auto settledTributaries = 0;
 	for (const auto& [tag, country]: countries)
 	{
 		const auto& title = country->getSourceTitle();
 		if (!title || !title->getHolder() || !title->getHolder()->getSuzerain())
 			continue;
-		const auto& overlord = findTag(title->getHolder()->getSuzerain()->getPrimaryTitle());
+		const auto& suzerain = title->getHolder()->getSuzerain();
+		auto overlord = findTag(suzerain->getPrimaryTitle());
+		if (overlord.empty())
+			if (const auto& rulerItr = rulerTags.find(suzerain->getID()); rulerItr != rulerTags.end())
+				overlord = rulerItr->second;
 		if (!canBecomeSubject(tag, overlord, overlords))
 			continue;
-		// EU5's tributaries are tribes (subject_types/tributary.txt), unless their overlord is a steppe horde; EU5 would drop any
-		// other on the first day. CK3 takes tribute from settled realms too, and those become EU5's own kind of settled subject: a
-		// vassal, or a samanta where the overlord may not hold vassals.
-		std::string subjectType = "tributary";
-		if (country->getDetails().governmentType != "tribe" && countries.at(overlord)->getDetails().governmentType != "steppe_horde")
-		{
-			subjectType = takesSamantas && takesSamantas(*countries.at(overlord)) ? "samanta" : "vassal";
-			++settledTributaries;
-		}
-		agreements.emplace_back(Agreement{"dependency", overlord, tag, subjectType, startDate});
+		// A CK3 tributary is an EU5 tributary, settled or not. subject_types/tributary.txt only limits making new ones in play (to
+		// hordes, tribes, mandala and Malian overlords and the Middle Kingdom); EU5's own 1337 setup has settled tributaries of
+		// settled realms, Kilwa's Mombasa and Malindi among them.
+		agreements.emplace_back(Agreement{"dependency", overlord, tag, "tributary", startDate});
 		overlords.emplace(tag, overlord);
 		++tributaries;
 	}
-	Log(LogLevel::Info) << "<> " << vassals << " vassals (" << samantas << " of them samantas) and " << tributaries << " tributaries, "
-							  << settledTributaries << " of them settled and so vassals or samantas: EU5's tributaries are tribes, or a horde's.";
+	Log(LogLevel::Info) << "<> " << vassals << " vassals (" << samantas << " of them samantas) and " << tributaries << " tributaries.";
 }
 
 void EU5::DiplomacyManager::importHRE(const std::shared_ptr<CK3::Title>& hreTitle, const std::map<std::string, std::shared_ptr<Country>>& countries)
@@ -172,6 +182,34 @@ void EU5::DiplomacyManager::importHRE(const std::shared_ptr<CK3::Title>& hreTitl
 	internationalOrganizations.emplace_back(hre);
 	Log(LogLevel::Info) << "<> " << hreTitle->getName() << " is the Empire: " << hre.members.size() << " members, " << electors.size() << " electors, "
 							  << (hre.leader.empty() ? std::string("no emperor") : hre.leader + " the emperor") << ".";
+}
+
+void EU5::DiplomacyManager::importGuelphsAndGhibellines(const std::map<std::string, std::shared_ptr<Country>>& countries,
+	 const std::function<bool(const Country& country)>& mayJoin)
+{
+	InternationalOrganization guelphs{"guelphs_io"};
+	InternationalOrganization ghibellines{"ghibellines_io"};
+	std::map<std::string, size_t> sizes;
+	for (const auto& [tag, country]: countries)
+	{
+		const auto& title = country->getSourceTitle();
+		if (!title || title->isHREEmperor() || country->getLocations().empty() || !mayJoin(*country))
+			continue;
+		(title->isInHRE() && !title->isThePope() ? ghibellines : guelphs).members.emplace_back(tag);
+		sizes.emplace(tag, country->getLocations().size());
+	}
+	for (auto* faction: {&guelphs, &ghibellines})
+	{
+		if (faction->members.empty())
+			continue;
+		faction->creationDate = date("1125.5.23");
+		faction->leader = *std::ranges::max_element(faction->members, {}, [&sizes](const std::string& tag) {
+			return sizes.at(tag);
+		});
+		internationalOrganizations.emplace_back(*faction);
+	}
+	Log(LogLevel::Info) << "<> " << guelphs.members.size() << " Guelphs" << (guelphs.leader.empty() ? "" : " led by " + guelphs.leader) << ", "
+							  << ghibellines.members.size() << " Ghibellines" << (ghibellines.leader.empty() ? "" : " led by " + ghibellines.leader) << ".";
 }
 
 void EU5::DiplomacyManager::importCatholicChurch(const std::map<std::string, std::shared_ptr<Country>>& countries)

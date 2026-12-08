@@ -275,10 +275,9 @@ TEST(EU5World_DiplomacyManagerTests, overlordsThatMayNotHoldVassalsHoldSamantas)
 			  EU5::Agreement{"dependency", "TUS", "PIS", "vassal", date("1337.4.1")}));
 }
 
-TEST(EU5World_DiplomacyManagerTests, tributariesAreTribesOrAHordesAndSettledOnesVassals)
+TEST(EU5World_DiplomacyManagerTests, tributariesAreTributariesSettledOrNot)
 {
-	// EU5 keeps a tributary only if it is a tribe, or its overlord a steppe horde. A settled CK3 tributary of a settled realm is a
-	// vassal instead, or a samanta where the overlord may hold no vassals.
+	// A CK3 tributary is an EU5 tributary whatever the governments, as in EU5's own 1337 setup, and an Indian overlord's too.
 	const std::map<std::string, std::shared_ptr<EU5::Country>> countries{{"BYZ", makeRealm("BYZ", 1, {"constantinople"})},
 		 {"ALN", makeRealm("ALN", 2, {"alania"})},
 		 {"SER", makeRealm("SER", 3, {"beograd"})},
@@ -311,7 +310,63 @@ TEST(EU5World_DiplomacyManagerTests, tributariesAreTribesOrAHordesAndSettledOnes
 
 	EXPECT_THAT(diplomacy.getAgreements(),
 		 testing::UnorderedElementsAre(EU5::Agreement{"dependency", "BYZ", "ALN", "tributary", date("1337.4.1")},
-			  EU5::Agreement{"dependency", "BYZ", "SER", "vassal", date("1337.4.1")},
+			  EU5::Agreement{"dependency", "BYZ", "SER", "tributary", date("1337.4.1")},
 			  EU5::Agreement{"dependency", "GOL", "RYA", "tributary", date("1337.4.1")},
-			  EU5::Agreement{"dependency", "DEL", "MEW", "samanta", date("1337.4.1")}));
+			  EU5::Agreement{"dependency", "DEL", "MEW", "tributary", date("1337.4.1")}));
 }
+
+TEST(EU5World_DiplomacyManagerTests, aSuzerainWhosePrimaryTitleIsNoCountryStillGetsHisTributaries)
+{
+	// Moscow's prince has no domain the converter knows as a country, but he rules MOS: his tributaries are MOS's.
+	const std::map<std::string, std::shared_ptr<EU5::Country>> countries{{"MOS", makeRealm("MOS", 1, {"moscow"})},
+		 {"RYA", makeRealm("RYA", 2, {"ryazan"})}};
+	countries.at("RYA")->getSourceTitle()->getHolder()->setSuzerain(countries.at("MOS")->getSourceTitle()->getHolder());
+
+	EU5::DiplomacyManager diplomacy;
+	diplomacy.importSubjects(countries, date("1337.4.1"));
+
+	EXPECT_THAT(diplomacy.getAgreements(), testing::ElementsAre(EU5::Agreement{"dependency", "MOS", "RYA", "tributary", date("1337.4.1")}));
+}
+
+TEST(EU5World_DiplomacyManagerTests, italiansSideWithThePopeOrTheEmperor)
+{
+	// Who may join: Italians. Imperial Italians are Ghibellines, the rest and the Pope Guelphs; the Emperor joins neither; the
+	// biggest leads.
+	const std::map<std::string, std::shared_ptr<EU5::Country>> countries{{"PAP", makeRealm("PAP", 1, {"roma", "viterbo"})},
+		 {"NAP", makeRealm("NAP", 2, {"napoli", "salerno", "bari"})},
+		 {"MLO", makeRealm("MLO", 3, {"milano", "pavia"})},
+		 {"PIS", makeRealm("PIS", 4, {"pisa"})},
+		 {"HAB", makeRealm("HAB", 5, {"verona"})},
+		 {"FRA", makeRealm("FRA", 6, {"paris"})}};
+	countries.at("PAP")->getSourceTitle()->setThePope();
+	countries.at("MLO")->getSourceTitle()->setInHRE();
+	countries.at("PIS")->getSourceTitle()->setInHRE();
+	countries.at("HAB")->getSourceTitle()->setHREEmperor();
+	const std::set<std::string> italians{"PAP", "NAP", "MLO", "PIS", "HAB"};
+
+	EU5::DiplomacyManager diplomacy;
+	diplomacy.importGuelphsAndGhibellines(countries, [&italians](const EU5::Country& country) {
+		return italians.contains(country.getTag());
+	});
+
+	ASSERT_EQ(2, diplomacy.getInternationalOrganizations().size());
+	const auto& guelphs = diplomacy.getInternationalOrganizations()[0];
+	EXPECT_EQ("guelphs_io", guelphs.type);
+	EXPECT_THAT(guelphs.members, testing::UnorderedElementsAre("PAP", "NAP"));
+	EXPECT_EQ("NAP", guelphs.leader);
+	const auto& ghibellines = diplomacy.getInternationalOrganizations()[1];
+	EXPECT_EQ("ghibellines_io", ghibellines.type);
+	EXPECT_THAT(ghibellines.members, testing::UnorderedElementsAre("MLO", "PIS"));
+	EXPECT_EQ("MLO", ghibellines.leader);
+}
+
+TEST(EU5World_DiplomacyManagerTests, noItaliansNoFactions)
+{
+	const std::map<std::string, std::shared_ptr<EU5::Country>> countries{{"FRA", makeRealm("FRA", 6, {"paris"})}};
+	EU5::DiplomacyManager diplomacy;
+	diplomacy.importGuelphsAndGhibellines(countries, [](const EU5::Country&) {
+		return false;
+	});
+	EXPECT_TRUE(diplomacy.getInternationalOrganizations().empty());
+}
+

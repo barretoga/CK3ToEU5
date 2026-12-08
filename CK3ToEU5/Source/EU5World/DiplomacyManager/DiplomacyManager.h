@@ -42,6 +42,11 @@ class DiplomacyManager
 		 const std::function<bool(const Country& overlord)>& takesSamantas = {});
 	void importHRE(const std::shared_ptr<CK3::Title>& hreTitle, const std::map<std::string, std::shared_ptr<Country>>& countries);
 	void importCatholicChurch(const std::map<std::string, std::shared_ptr<Country>>& countries);
+	// The Guelphs and the Ghibellines, which EU5's situation of that name needs from the start and which can't be founded in play.
+	// Who may join is EU5's own can_join_trigger, which the caller answers (capital in Italy, Christian); the Emperor never does.
+	// Those in the Empire are the Emperor's Ghibellines, the rest, the Pope first, his Guelphs. The biggest of each leads it.
+	void importGuelphsAndGhibellines(const std::map<std::string, std::shared_ptr<Country>>& countries,
+		 const std::function<bool(const Country& country)>& mayJoin);
 	// Without a Celestial Emperor in CK3, whoever holds fallbackLocation gets the Mandate; with no fallbackLocation, nobody does.
 	void importMiddleKingdom(const std::shared_ptr<CK3::Title>& celestialTitle,
 		 const std::map<std::string, std::shared_ptr<Country>>& countries,

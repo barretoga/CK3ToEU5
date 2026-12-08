@@ -31,6 +31,7 @@ struct CountryDetails
 	std::string capital;
 	std::string rank; // rank_county, rank_duchy, rank_kingdom
 	std::string governmentType;
+	std::string countryType; // army for hordes, as in EU5's own setup; empty for the settled (location) default.
 	std::string heirSelection;
 	std::set<std::string> reforms;
 	std::map<std::string, std::string> laws; // law -> policy, over what the template says

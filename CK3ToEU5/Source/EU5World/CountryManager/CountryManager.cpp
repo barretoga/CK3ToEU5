@@ -171,6 +171,9 @@ void EU5::CountryManager::convertCountries(const LocationManager& locationManage
 		if (government)
 		{
 			details.governmentType = government->getEU5GovernmentType();
+			// EU5's own 1337 hordes are all army-based countries; the horde mechanics expect it.
+			if (details.governmentType == "steppe_horde")
+				details.countryType = "army";
 			details.reforms.insert(government->getReforms().begin(), government->getReforms().end());
 			details.heirSelection = government->getHeirSelection().value_or("");
 		}

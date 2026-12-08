@@ -256,47 +256,47 @@ TEST(CK3World_TitleProcessingTests, empiresCanBeShattered)
 	mapper.loadMappingRules(mapperInput);
 	world.titles.shatterEmpires(true, true, mapper);
 
-	EXPECT_FALSE(world.title("e_big")->getHolder());
-	EXPECT_FALSE(world.title("k_part")->getHolder()); // kingdoms shattered too.
-	EXPECT_FALSE(world.title("d_own")->getDFLiege());
-	EXPECT_FALSE(world.title("d_kings")->getDFLiege());
-	EXPECT_TRUE(world.title("e_small")->getHolder()); // not listed.
-	EXPECT_EQ("e_small", world.title("d_small")->getDFLiege()->getName());
+	EXPECT_TRUE(world.title("e_big")->getHolder());	 // the emperor keeps his empire,
+	EXPECT_FALSE(world.title("k_part")->getHolder()); // a vassal kingdom shatters too,
+	EXPECT_FALSE(world.title("d_kings")->getDFLiege()); // and its duchy goes free.
+	EXPECT_EQ("e_big", world.title("d_own")->getDFLiege()->getName()); // The emperor's own duchy stays his empire's.
+	EXPECT_EQ("e_small", world.title("d_small")->getDFLiege()->getName()); // not listed.
 
 	world.titles.shatterEmpires(false, false, mapper); // all empires, kingdoms kept.
-	EXPECT_FALSE(world.title("e_small")->getHolder());
-	EXPECT_FALSE(world.title("d_small")->getDFLiege());
+	EXPECT_TRUE(world.title("e_small")->getHolder());
+	EXPECT_EQ("e_small", world.title("d_small")->getDFLiege()->getName()); // nothing but his own.
 }
 
-TEST(CK3World_TitleProcessingTests, keptEmperorsLoseTheirVassalsButNotTheirEmpire)
+TEST(CK3World_TitleProcessingTests, shatteredEmperorsLoseTheirVassalsButNotTheirEmpire)
 {
-	// Byzantium (1) holds Greece, with a duke (3) under it, and Thrace; Bulgaria's king (2) is his vassal. Another empire (4) is
-	// shattered the usual way.
+	// Byzantium (1) holds Greece, with a duke (3) under it, and Thrace; Bulgaria's king (2) is his vassal. A hegemon (9) has a vassal
+	// emperor (8), who has a vassal king (7).
 	const std::string characters = "1={ landed_data={ domain={ 1 2 3 5 } } } 2={ landed_data={ domain={ 10 11 } } } 3={ landed_data={ domain={ 4 } } }"
-											 " 4={ landed_data={ domain={ 20 21 } } }";
+											 " 7={ landed_data={ domain={ 32 } } } 8={ landed_data={ domain={ 31 33 } } } 9={ landed_data={ domain={ 30 34 } } }";
 	const std::string titles =
 		 "1={ key=e_byzantium holder=1 } 2={ key=k_greece holder=1 de_facto_liege=1 } 3={ key=d_thrace holder=1 de_facto_liege=1 }"
 		 "4={ key=d_morea holder=3 de_facto_liege=2 } 5={ key=c_byzantion holder=1 de_facto_liege=3 }"
 		 "10={ key=k_bulgaria holder=2 de_facto_liege=1 } 11={ key=d_bulgaria holder=2 de_facto_liege=10 }"
-		 "20={ key=e_other holder=4 } 21={ key=k_other holder=4 de_facto_liege=20 }";
-	const auto keepsByzantium = [](const CK3::Title& empire) {
-		return empire.getName() == "e_byzantium";
-	};
+		 "30={ key=h_china holder=9 } 31={ key=e_sub holder=8 de_facto_liege=30 } 32={ key=k_under_sub holder=7 de_facto_liege=31 }"
+		 "33={ key=c_sub holder=8 de_facto_liege=31 } 34={ key=c_china holder=9 de_facto_liege=30 }";
 
 	ProcessedWorld kingdoms(characters, titles, "", "");
-	kingdoms.titles.shatterEmpires(false, false, mappers::ShatterEmpiresMapper(), keepsByzantium); // all, keeping kingdoms.
+	kingdoms.titles.shatterEmpires(false, false, mappers::ShatterEmpiresMapper()); // all, keeping kingdoms.
 	EXPECT_TRUE(kingdoms.title("e_byzantium")->getHolder());
-	EXPECT_FALSE(kingdoms.title("k_bulgaria")->getDFLiege()); // his vassal goes,
+	EXPECT_FALSE(kingdoms.title("k_bulgaria")->getDFLiege());								 // his vassal goes,
 	EXPECT_EQ("e_byzantium", kingdoms.title("k_greece")->getDFLiege()->getName()); // his own land stays,
 	EXPECT_EQ("e_byzantium", kingdoms.title("d_thrace")->getDFLiege()->getName());
 	EXPECT_EQ("k_greece", kingdoms.title("d_morea")->getDFLiege()->getName()); // and a kept kingdom keeps its vassals.
-	EXPECT_FALSE(kingdoms.title("e_other")->getHolder());
+	EXPECT_TRUE(kingdoms.title("h_china")->getHolder());								// The hegemon keeps his hegemony,
+	EXPECT_TRUE(kingdoms.title("e_sub")->getHolder());									// his vassal emperor his empire,
+	EXPECT_FALSE(kingdoms.title("e_sub")->getDFLiege());								// free now,
+	EXPECT_FALSE(kingdoms.title("k_under_sub")->getDFLiege());						// and that emperor's king goes free too.
+	EXPECT_EQ("e_sub", kingdoms.title("c_sub")->getDFLiege()->getName());
 	kingdoms.titles.filterIndependentTitles();
-	EXPECT_THAT(kingdoms.independentNames(), testing::Contains("e_byzantium"));
-	EXPECT_THAT(kingdoms.independentNames(), testing::Not(testing::Contains("e_other")));
+	EXPECT_THAT(kingdoms.independentNames(), testing::IsSupersetOf({"e_byzantium", "h_china", "e_sub"}));
 
 	ProcessedWorld duchies(characters, titles, "", "");
-	duchies.titles.shatterEmpires(false, true, mappers::ShatterEmpiresMapper(), keepsByzantium); // all, down to duchies.
+	duchies.titles.shatterEmpires(false, true, mappers::ShatterEmpiresMapper()); // all, down to duchies.
 	EXPECT_TRUE(duchies.title("e_byzantium")->getHolder());
 	EXPECT_FALSE(duchies.title("k_bulgaria")->getHolder()); // a vassal kingdom breaks up,
 	EXPECT_FALSE(duchies.title("d_bulgaria")->getDFLiege());

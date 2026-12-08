@@ -35,6 +35,8 @@ void outVanillaCountry(std::ostream& output, const EU5::Country& country)
 void outConvertedCountry(std::ostream& output, const EU5::Country& country)
 {
 	const auto& details = country.getDetails();
+	if (!details.countryType.empty())
+		output << "\t\t\ttype = " << details.countryType << "\n";
 	outList(output, "own_control_core", country.getLocations(), "\t\t\t");
 	outList(output, "our_cores_conquered_by_others", country.getDeJureCores(), "\t\t\t");
 	if (!details.capital.empty())

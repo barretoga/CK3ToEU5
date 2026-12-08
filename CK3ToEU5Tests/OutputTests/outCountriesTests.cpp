@@ -209,3 +209,18 @@ TEST(Output_CountriesTests, noOpinionOnCentralizationOrTreasuryWritesNeither)
 	EXPECT_THAT(output.str(), testing::Not(testing::HasSubstr("centralization_vs_decentralization")));
 	EXPECT_THAT(output.str(), testing::Not(testing::HasSubstr("currency_data")));
 }
+
+TEST(Output_CountriesTests, aHordeIsAnArmyBasedCountry)
+{
+	EU5::Country country("GLH");
+	country.setLocations({"sarai"});
+	auto& details = country.getDetails();
+	details.governmentType = "steppe_horde";
+	details.countryType = "army";
+
+	std::stringstream output;
+	OUT::outCountrySetup(output, country);
+
+	EXPECT_THAT(output.str(), testing::StartsWith("\t\tGLH = {\n\t\t\ttype = army\n\t\t\town_control_core = { sarai }\n"));
+}
+
