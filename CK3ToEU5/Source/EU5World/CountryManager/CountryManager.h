@@ -14,10 +14,12 @@
 #include "SuccessionMapper/SuccessionMapper.h"
 #include "TitleTagMapper/TitleTagMapper.h"
 #include "VanillaSetupLoader/VanillaCountry.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 /* Every independent CK3 realm with land becomes an EU5 country. First we hand out tags, asking the tag mappings with the realm's
  * capital, so that k_france sitting in Paris is FRA. Once the locations are shared out we know what each realm really got, and
@@ -36,12 +38,34 @@ namespace EU5
 {
 using Localizations = std::map<std::string, std::map<std::string, std::string>>; // key -> language -> text
 
+// A vanilla country, as far as passing its tag on goes: where it sits, what it owns, how big and what kind of state it is.
+struct VanillaHeirCandidate
+{
+	std::string tag;
+	std::string capital;
+	std::set<std::string> locations;
+	int rank = 0;					 // 1 county ... 4 empire; 0 when vanilla doesn't say.
+	std::string governmentType; // empty when vanilla doesn't say.
+};
+
+// Lays the land over provisional countries, as assignLocations will for real, so we know who ends up with any before tags go out.
+using LandSurvey = std::function<void(const std::map<std::string, std::shared_ptr<Country>>& provisionalCountries)>;
+// The EU5 government type a realm will get.
+using GovernmentOf = std::function<std::string(const CK3::Title& title)>;
+
 class CountryManager
 {
   public:
+	// Tags go out biggest realm first (tier, then land), so a count never takes the tag his king's realm maps to. A realm the land
+	// survey leaves with nothing takes no tag at all. Each realm gets, in order: the tag the mappings give it; else the tag of a vanilla
+	// country whose capital it holds, if nobody has that tag and the two are the same kind of state (heir to its events, decisions
+	// and advances, which EU5 hangs on the tag); else a generated one.
 	void importCK3Realms(const std::map<std::string, std::shared_ptr<CK3::Title>>& independentTitles,
 		 mappers::TitleTagMapper& titleTagMapper,
-		 const mappers::ProvinceMapper& provinceMapper);
+		 const mappers::ProvinceMapper& provinceMapper,
+		 const LandSurvey& surveyLand = {},
+		 const std::vector<VanillaHeirCandidate>& vanillaCountries = {},
+		 const GovernmentOf& governmentOf = {});
 	void dropLandless();
 	// After convertCountries: monarchies whose dynasty names realms (the Ottomans) take its name, where the title allows it.
 	void applyDynasticNames(const std::map<long long, std::shared_ptr<CK3::House>>& houses);
@@ -77,6 +101,15 @@ class CountryManager
 	// CK3 keeps the gender law next to the succession law. We need both to tell salic from cognatic.
 	[[nodiscard]] static std::optional<std::string> pickHeirSelection(const std::set<std::string>& laws, const mappers::SuccessionMapper& successionMapper);
 	[[nodiscard]] static std::string getTier(const CK3::Title& title);
+	// Of the vanilla countries on the map at the start whose capital is in this land, with a free tag and the same government (where
+	// both are known): the biggest, then the one whose capital is ours too, then the one whose land we hold most of.
+	[[nodiscard]] static std::optional<std::string> pickVanillaHeir(const std::set<std::string>& land,
+		 const std::string& capital,
+		 const std::string& governmentType,
+		 const std::vector<VanillaHeirCandidate>& vanillaCountries,
+		 const std::function<bool(const std::string& tag)>& isTagFree);
+	// country_rank and government type out of vanilla's setup.
+	[[nodiscard]] static VanillaHeirCandidate describeVanillaCountry(const std::string& tag, const VanillaCountry& vanillaCountry);
 	// CK3's gold, scaled to EU5's: vanilla sets a treasury only for the notably rich or indebted (Venice 500, Mali 2500, Denmark -500)
 	// and leaves the rest to EU5. So do we.
 	[[nodiscard]] static std::optional<int> pickStartingGold(double ck3Gold);

@@ -37,9 +37,24 @@ void mappers::TitleTagMapper::registerTitle(const std::string& ck3Title, const s
 {
 	registeredTitleTags.emplace(ck3Title, eu5Tag);
 	usedTags.insert(eu5Tag);
+	tagOwners.emplace(eu5Tag, ck3Title);
 }
 
-std::optional<std::string> mappers::TitleTagMapper::getTagForTitle(const std::string& ck3Title, const std::string& eu5Capital, const std::string& name)
+bool mappers::TitleTagMapper::takeIfFree(const std::string& ck3Title, const std::string& eu5Tag, const std::string& why)
+{
+	if (const auto& ownerItr = tagOwners.find(eu5Tag); ownerItr != tagOwners.end())
+	{
+		// Worth a line: a realm that loses its tag loses the tag's events, decisions and advances with it.
+		Log(LogLevel::Debug) << ck3Title << " would be " << eu5Tag << " by " << why << ", but " << ownerItr->second << " has it.";
+		return false;
+	}
+	if (usedTags.contains(eu5Tag))
+		return false;
+	registerTitle(ck3Title, eu5Tag);
+	return true;
+}
+
+std::optional<std::string> mappers::TitleTagMapper::getMappedTag(const std::string& ck3Title, const std::string& eu5Capital, const std::string& name)
 {
 	if (ck3Title.empty())
 		return std::nullopt;
@@ -51,31 +66,45 @@ std::optional<std::string> mappers::TitleTagMapper::getTagForTitle(const std::st
 	// Attempt a capital match.
 	if (!eu5Capital.empty())
 		for (const auto& mapping: mappings)
-			if (const auto& match = mapping.capitalMatch(eu5Capital); match && !usedTags.contains(*match))
-			{
-				registerTitle(ck3Title, *match);
+			if (const auto& match = mapping.capitalMatch(eu5Capital); match && takeIfFree(ck3Title, *match, "its capital " + eu5Capital))
 				return *match;
-			}
 
 	// Attempt a title match.
 	for (const auto& mapping: mappings)
-		if (const auto& match = mapping.titleMatch(ck3Title); match && !usedTags.contains(*match))
-		{
-			registerTitle(ck3Title, *match);
+		if (const auto& match = mapping.titleMatch(ck3Title); match && takeIfFree(ck3Title, *match, "title"))
 			return *match;
-		}
 
 	// Attempt a name match.
-	if (const auto& nameItr = tagNames.find(name); !name.empty() && nameItr != tagNames.end() && !usedTags.contains(nameItr->second))
-	{
-		registerTitle(ck3Title, nameItr->second);
+	if (const auto& nameItr = tagNames.find(name); !name.empty() && nameItr != tagNames.end() && takeIfFree(ck3Title, nameItr->second, "name"))
 		return nameItr->second;
-	}
 
-	// Generate a new tag.
+	return std::nullopt;
+}
+
+bool mappers::TitleTagMapper::claimTag(const std::string& ck3Title, const std::string& eu5Tag)
+{
+	if (ck3Title.empty() || eu5Tag.empty() || registeredTitleTags.contains(ck3Title) || usedTags.contains(eu5Tag))
+		return false;
+	registerTitle(ck3Title, eu5Tag);
+	return true;
+}
+
+std::string mappers::TitleTagMapper::generateTagFor(const std::string& ck3Title)
+{
+	if (const auto& registerItr = registeredTitleTags.find(ck3Title); registerItr != registeredTitleTags.end())
+		return registerItr->second;
 	const auto generatedTag = generateNewTag();
 	registerTitle(ck3Title, generatedTag);
 	return generatedTag;
+}
+
+std::optional<std::string> mappers::TitleTagMapper::getTagForTitle(const std::string& ck3Title, const std::string& eu5Capital, const std::string& name)
+{
+	if (ck3Title.empty())
+		return std::nullopt;
+	if (const auto& match = getMappedTag(ck3Title, eu5Capital, name))
+		return match;
+	return generateTagFor(ck3Title);
 }
 
 std::string mappers::TitleTagMapper::generateNewTag()

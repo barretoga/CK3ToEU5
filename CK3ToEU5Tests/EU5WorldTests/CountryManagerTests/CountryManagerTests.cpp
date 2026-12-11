@@ -269,3 +269,160 @@ TEST(EU5World_CountryManagerTests, theHeirReligionLawFitsTheHeirSelection)
 	// No heir selection of ours, the template's own goes with its own law.
 	EXPECT_FALSE(EU5::CountryManager::pickHeirReligionLaw("", heirSelectionLoader, "heir_special_succession"));
 }
+
+namespace
+{
+std::shared_ptr<CK3::Title> makeRealm(const std::string& name, const std::string& englishName = {})
+{
+	std::stringstream titleInput("key=" + name);
+	auto title = std::make_shared<CK3::Title>(titleInput, 1, commonItems::Color::Factory());
+	auto county = title;
+	if (!name.starts_with("c_"))
+	{
+		std::stringstream countyInput("key=c_of_" + name);
+		county = std::make_shared<CK3::Title>(countyInput, 2, commonItems::Color::Factory());
+	}
+	title->setOwnedDFCounties({{county->getName(), county}});
+	if (!englishName.empty())
+		title->setLocalizedNames({{"english", englishName}});
+	return title;
+}
+
+// Stands in for the location vote: each realm gets what the test says it will.
+EU5::LandSurvey surveyGiving(const std::map<std::string, std::set<std::string>>& land)
+{
+	return [land](const std::map<std::string, std::shared_ptr<EU5::Country>>& provisionalCountries) {
+		for (const auto& [name, country]: provisionalCountries)
+			if (const auto& landItr = land.find(name); landItr != land.end())
+				country->setLocations(landItr->second);
+	};
+}
+} // namespace
+
+TEST(EU5World_CountryManagerTests, aRealmThatWillGetNoLandTakesNoTag)
+{
+	// d_moskva's land all goes to someone else in the vote. It must not keep MOS from the count who does hold Moscow.
+	std::stringstream rules;
+	rules << "link = { ck3 = d_moskva eu5 = MOS }\n";
+	rules << "link = { ck3 = c_moskva eu5 = MOS }\n";
+	mappers::TitleTagMapper tagMapper;
+	tagMapper.loadMappingRules(rules);
+	EU5::CountryManager countryManager;
+
+	countryManager.importCK3Realms({{"d_moskva", makeRealm("d_moskva")}, {"c_moskva", makeRealm("c_moskva")}},
+		 tagMapper,
+		 mappers::ProvinceMapper(),
+		 surveyGiving({{"c_moskva", {"moscow"}}}));
+
+	ASSERT_TRUE(countryManager.getCountries().contains("MOS"));
+	EXPECT_EQ("c_moskva", countryManager.getCountries().at("MOS")->getSourceTitle()->getName());
+	EXPECT_EQ(1, countryManager.getCountries().size());
+}
+
+TEST(EU5World_CountryManagerTests, biggerRealmsTakeTheirTagsFirst)
+{
+	// Alphabetically the count of Vienna comes first. The Austrian king, whose realm he's in, gets HAB all the same.
+	std::stringstream rules;
+	rules << "link = { ck3 = c_wien eu5 = HAB }\n";
+	rules << "link = { ck3 = k_austria eu5 = HAB }\n";
+	mappers::TitleTagMapper tagMapper;
+	tagMapper.loadMappingRules(rules);
+	EU5::CountryManager countryManager;
+
+	countryManager.importCK3Realms({{"c_wien", makeRealm("c_wien")}, {"k_austria", makeRealm("k_austria")}},
+		 tagMapper,
+		 mappers::ProvinceMapper(),
+		 surveyGiving({{"c_wien", {"vienna"}}, {"k_austria", {"graz", "linz", "krems"}}}));
+
+	ASSERT_TRUE(countryManager.getCountries().contains("HAB"));
+	EXPECT_EQ("k_austria", countryManager.getCountries().at("HAB")->getSourceTitle()->getName());
+	EXPECT_EQ(2, countryManager.getCountries().size()); // c_wien gets a generated tag.
+}
+
+TEST(EU5World_CountryManagerTests, aRealmWithNoMappedTagIsHeirToTheVanillaCountryWhoseCapitalItHolds)
+{
+	mappers::TitleTagMapper tagMapper;
+	EU5::CountryManager countryManager;
+	const std::vector<EU5::VanillaHeirCandidate> vanillaCountries{{"MOS", "moscow", {"moscow", "kolomna"}, 3, "monarchy"},
+		 {"NOV", "novgorod", {"novgorod"}, 3, "republic"}};
+
+	countryManager.importCK3Realms({{"c_kolomna", makeRealm("c_kolomna")}, {"d_novgorod", makeRealm("d_novgorod")}},
+		 tagMapper,
+		 mappers::ProvinceMapper(),
+		 surveyGiving({{"c_kolomna", {"kolomna", "moscow"}}, {"d_novgorod", {"novgorod"}}}),
+		 vanillaCountries,
+		 [](const CK3::Title&) {
+			 return std::string("monarchy");
+		 });
+
+	ASSERT_TRUE(countryManager.getCountries().contains("MOS"));
+	EXPECT_EQ("c_kolomna", countryManager.getCountries().at("MOS")->getSourceTitle()->getName());
+	EXPECT_FALSE(countryManager.getCountries().contains("NOV")); // A prince in Novgorod's seat is no merchant republic.
+	EXPECT_EQ(2, countryManager.getCountries().size());
+}
+
+TEST(EU5World_CountryManagerTests, mappedTagsGoBeforeVanillaHeirs)
+{
+	// k_ruthenia holds Moscow, but the mappings give MOS to the count of Moskva, and the mappings come first.
+	std::stringstream rules("link = { ck3 = c_moskva eu5 = MOS }");
+	mappers::TitleTagMapper tagMapper;
+	tagMapper.loadMappingRules(rules);
+	EU5::CountryManager countryManager;
+
+	countryManager.importCK3Realms({{"k_ruthenia", makeRealm("k_ruthenia")}, {"c_moskva", makeRealm("c_moskva")}},
+		 tagMapper,
+		 mappers::ProvinceMapper(),
+		 surveyGiving({{"k_ruthenia", {"moscow", "kiev"}}, {"c_moskva", {"kolomna"}}}),
+		 {{"MOS", "moscow", {"moscow"}, 3, "monarchy"}});
+
+	EXPECT_EQ("c_moskva", countryManager.getCountries().at("MOS")->getSourceTitle()->getName());
+}
+
+TEST(EU5World_CountryManagerTests, theBiggestVanillaCountryWhoseCapitalWeHoldIsTheOneWeInherit)
+{
+	const std::vector<EU5::VanillaHeirCandidate> vanillaCountries{{"CSI", "jingzhao", {"jingzhao"}, 2, "monarchy"},
+		 {"CHI", "dadu", {"dadu", "kaifeng"}, 4, "monarchy"},
+		 {"KOR", "kaesong", {"kaesong"}, 3, "monarchy"}};
+
+	// Xi'an is our capital, but holding the Yuan's Dadu makes us China.
+	EXPECT_EQ("CHI", EU5::CountryManager::pickVanillaHeir({"jingzhao", "dadu"}, "jingzhao", "monarchy", vanillaCountries, {}));
+	// Unless China is taken.
+	EXPECT_EQ("CSI",
+		 EU5::CountryManager::pickVanillaHeir({"jingzhao", "dadu"}, "jingzhao", "monarchy", vanillaCountries, [](const std::string& tag) {
+			 return tag != "CHI";
+		 }));
+	// Nobody's capital, nobody's heir.
+	EXPECT_FALSE(EU5::CountryManager::pickVanillaHeir({"kaifeng"}, "kaifeng", "monarchy", vanillaCountries, {}));
+}
+
+TEST(EU5World_CountryManagerTests, aVanillaCountryOnlyPassesOnToItsOwnKindOfState)
+{
+	const std::vector<EU5::VanillaHeirCandidate> vanillaCountries{{"KOL", "cologne", {"cologne"}, 2, "theocracy"}};
+
+	EXPECT_FALSE(EU5::CountryManager::pickVanillaHeir({"cologne"}, "cologne", "monarchy", vanillaCountries, {}));
+	EXPECT_EQ("KOL", EU5::CountryManager::pickVanillaHeir({"cologne"}, "cologne", "theocracy", vanillaCountries, {}));
+	EXPECT_EQ("KOL", EU5::CountryManager::pickVanillaHeir({"cologne"}, "cologne", "", vanillaCountries, {})); // We don't know: no objection.
+}
+
+TEST(EU5World_CountryManagerTests, aCountryNotOnTheMapAtTheStartIsFormedNotInherited)
+{
+	const std::vector<EU5::VanillaHeirCandidate> vanillaCountries{{"CRI", "tana", {}, 3, "steppe_horde"}};
+
+	EXPECT_FALSE(EU5::CountryManager::pickVanillaHeir({"tana"}, "tana", "steppe_horde", vanillaCountries, {}));
+}
+
+TEST(EU5World_CountryManagerTests, aVanillaCountryIsDescribedByItsSetup)
+{
+	std::stringstream input;
+	input << "own_control_core = { moscow kolomna } control = { tver } capital = moscow country_rank = rank_kingdom\n";
+	input << "government = { type = monarchy heir_selection = cognatic_primogeniture parliament = { parliament_type = estate_parliament } }";
+	const EU5::VanillaCountry vanillaCountry(input);
+
+	const auto& candidate = EU5::CountryManager::describeVanillaCountry("MOS", vanillaCountry);
+
+	EXPECT_EQ("MOS", candidate.tag);
+	EXPECT_EQ("moscow", candidate.capital);
+	EXPECT_THAT(candidate.locations, testing::UnorderedElementsAre("moscow", "kolomna")); // Only what it owns.
+	EXPECT_EQ(3, candidate.rank);
+	EXPECT_EQ("monarchy", candidate.governmentType);
+}

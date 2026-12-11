@@ -564,6 +564,7 @@ link = { ck3 = b_mondovi eu5 = MND }
 link = { ck3 = d_emilia eu5 = MOD } # Emilia => Modena
 link = { ck3 = c_modena eu5 = MOD }
 link = { ck3 = b_macerata eu5 = MTA }
+link = { ck3 = k_papal_state eu5 = PAP } # The Pope, in Rome or Avignon: PAP has the papacy's events.
 link = { ck3 = k_naples eu5 = NAP }
 link = { ck3 = d_napoli eu5 = NAP }
 link = { ck3 = c_napoli eu5 = NAP }

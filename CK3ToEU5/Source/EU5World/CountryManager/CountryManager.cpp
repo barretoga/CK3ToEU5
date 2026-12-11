@@ -13,6 +13,8 @@
 #include <algorithm>
 #include <cmath>
 #include <ranges>
+#include <sstream>
+#include <tuple>
 
 namespace
 {
@@ -27,36 +29,170 @@ bool isPagan(const std::string& religionGroup)
 
 void EU5::CountryManager::importCK3Realms(const std::map<std::string, std::shared_ptr<CK3::Title>>& independentTitles,
 	 mappers::TitleTagMapper& titleTagMapper,
-	 const mappers::ProvinceMapper& provinceMapper)
+	 const mappers::ProvinceMapper& provinceMapper,
+	 const LandSurvey& surveyLand,
+	 const std::vector<VanillaHeirCandidate>& vanillaCountries,
+	 const GovernmentOf& governmentOf)
 {
 	Log(LogLevel::Info) << "-> Making countries of CK3's realms.";
+
+	struct Realm
+	{
+		std::string name;
+		std::shared_ptr<CK3::Title> title;
+		std::optional<std::string> capital;
+		std::string englishName;
+		std::set<std::string> land; // what the survey gives it; empty without a survey.
+		std::optional<std::string> tag;
+	};
+	std::vector<Realm> realms;
 	for (const auto& [name, title]: independentTitles)
 	{
 		if (!title || title->getOwnedDFCounties().empty())
 			continue; // Titular, or a landless adventurer. Neither has a place on EU5's map.
-
-		const auto& capital = getCapitalLocation(*title, provinceMapper);
-		std::string englishName;
+		Realm realm{name, title, getCapitalLocation(*title, provinceMapper)};
 		if (const auto& nameItr = title->getLocalizedNames().find("english"); nameItr != title->getLocalizedNames().end())
-			englishName = nameItr->second;
-		const auto& tag = titleTagMapper.getTagForTitle(name, capital.value_or(""), englishName);
-		if (!tag)
+			realm.englishName = nameItr->second;
+		realms.emplace_back(std::move(realm));
+	}
+
+	if (surveyLand)
+	{
+		// A dry run of the location vote. A realm that gets nothing there gets nothing for real, and must not sit on a tag meanwhile:
+		// the realm that does hold the land would lose it, and the events and advances that come with it.
+		std::map<std::string, std::shared_ptr<Country>> provisional;
+		for (const auto& realm: realms)
 		{
-			Log(LogLevel::Warning) << "No tag for " << name << ". It will not be a country.";
+			const auto country = std::make_shared<Country>(realm.name);
+			country->setSourceTitle(realm.title);
+			provisional.emplace(realm.name, country);
+		}
+		surveyLand(provisional);
+		for (auto& realm: realms)
+			realm.land = provisional.at(realm.name)->getLocations();
+		const auto landless = std::erase_if(realms, [](const Realm& realm) {
+			if (!realm.land.empty())
+				return false;
+			Log(LogLevel::Debug) << realm.name << " will get no location, so no tag either.";
+			return true;
+		});
+		Log(LogLevel::Info) << "<> " << landless << " realms would get no location; they take no tag.";
+	}
+
+	// Biggest first: tier, then land (or counties, without a survey), then the name, to be stable.
+	std::ranges::sort(realms, [](const Realm& a, const Realm& b) {
+		if (a.title->getLevel() != b.title->getLevel())
+			return a.title->getLevel() > b.title->getLevel();
+		const auto aSize = a.land.empty() ? a.title->getOwnedDFCounties().size() : a.land.size();
+		const auto bSize = b.land.empty() ? b.title->getOwnedDFCounties().size() : b.land.size();
+		if (aSize != bSize)
+			return aSize > bSize;
+		return a.name < b.name;
+	});
+
+	// What the mappings say, for everyone, before anyone looks further.
+	for (auto& realm: realms)
+		realm.tag = titleTagMapper.getMappedTag(realm.name, realm.capital.value_or(""), realm.englishName);
+
+	// Then vanilla's heirs: holding a vanilla country's capital, being its kind of state, and nobody else having its tag.
+	auto heirs = 0;
+	for (auto& realm: realms)
+	{
+		if (realm.tag || realm.land.empty() || vanillaCountries.empty())
+			continue;
+		const auto& governmentType = governmentOf ? governmentOf(*realm.title) : std::string{};
+		const auto& heir = pickVanillaHeir(realm.land, realm.capital.value_or(""), governmentType, vanillaCountries, [&titleTagMapper](const std::string& tag) {
+			return !titleTagMapper.isTagUsed(tag);
+		});
+		if (heir && titleTagMapper.claimTag(realm.name, *heir))
+		{
+			realm.tag = heir;
+			++heirs;
+			Log(LogLevel::Debug) << realm.name << " holds " << *heir << "'s capital and becomes " << *heir << ".";
+		}
+	}
+	if (heirs > 0)
+		Log(LogLevel::Info) << "<> " << heirs << " realms with no mapped tag are heirs to the vanilla country whose capital they hold.";
+
+	for (auto& realm: realms)
+	{
+		if (!realm.tag)
+			realm.tag = titleTagMapper.generateTagFor(realm.name);
+		const auto& tag = *realm.tag;
+		if (countries.contains(tag))
+		{
+			Log(LogLevel::Warning) << realm.name << " got " << tag << ", which " << countries.at(tag)->getSourceTitle()->getName() << " already has. Skipping it.";
 			continue;
 		}
-		if (countries.contains(*tag))
-		{
-			Log(LogLevel::Warning) << name << " got " << *tag << ", which " << countries.at(*tag)->getSourceTitle()->getName() << " already has. Skipping it.";
-			continue;
-		}
-		const auto country = std::make_shared<Country>(*tag);
-		country->setSourceTitle(title);
-		countries.emplace(*tag, country);
-		if (capital)
-			wantedCapitals.emplace(*tag, *capital);
+		const auto country = std::make_shared<Country>(tag);
+		country->setSourceTitle(realm.title);
+		countries.emplace(tag, country);
+		if (realm.capital)
+			wantedCapitals.emplace(tag, *realm.capital);
 	}
 	Log(LogLevel::Info) << "<> " << countries.size() << " realms made countries.";
+}
+
+std::optional<std::string> EU5::CountryManager::pickVanillaHeir(const std::set<std::string>& land,
+	 const std::string& capital,
+	 const std::string& governmentType,
+	 const std::vector<VanillaHeirCandidate>& vanillaCountries,
+	 const std::function<bool(const std::string& tag)>& isTagFree)
+{
+	const VanillaHeirCandidate* best = nullptr;
+	auto bestKey = std::tuple{0, false, std::size_t{0}};
+	for (const auto& candidate: vanillaCountries)
+	{
+		if (candidate.capital.empty() || !land.contains(candidate.capital))
+			continue;
+		if (candidate.locations.empty())
+			continue; // Not on vanilla's map at the start (the Crimean Khanate in 1337): something to form, not to inherit.
+		if (!governmentType.empty() && !candidate.governmentType.empty() && governmentType != candidate.governmentType)
+			continue; // A duke in an archbishop's see is no archbishop.
+		if (isTagFree && !isTagFree(candidate.tag))
+			continue;
+		const auto overlap = static_cast<std::size_t>(std::ranges::count_if(candidate.locations, [&land](const std::string& location) {
+			return land.contains(location);
+		}));
+		const auto key = std::tuple{candidate.rank, candidate.capital == capital, overlap};
+		if (!best || key > bestKey)
+		{
+			best = &candidate;
+			bestKey = key;
+		}
+	}
+	if (!best)
+		return std::nullopt;
+	return best->tag;
+}
+
+EU5::VanillaHeirCandidate EU5::CountryManager::describeVanillaCountry(const std::string& tag, const VanillaCountry& vanillaCountry)
+{
+	static const std::map<std::string, int> ranks{{"rank_county", 1}, {"rank_duchy", 2}, {"rank_kingdom", 3}, {"rank_empire", 4}};
+	VanillaHeirCandidate candidate{tag, vanillaCountry.getCapital(), vanillaCountry.getOwnedLocations()};
+	for (const auto& [key, value]: vanillaCountry.getItems())
+	{
+		if (key == "country_rank")
+		{
+			std::stringstream stream(value);
+			std::string equals, rank;
+			stream >> equals >> rank;
+			if (const auto& rankItr = ranks.find(rank); rankItr != ranks.end())
+				candidate.rank = rankItr->second;
+		}
+		else if (key == "government")
+		{
+			std::stringstream stream(value);
+			for (std::string token; stream >> token;)
+				if (token == "type")
+				{
+					std::string equals;
+					stream >> equals >> candidate.governmentType;
+					break;
+				}
+		}
+	}
+	return candidate;
 }
 
 std::optional<std::string> EU5::CountryManager::getCapitalLocation(const CK3::Title& title, const mappers::ProvinceMapper& provinceMapper)

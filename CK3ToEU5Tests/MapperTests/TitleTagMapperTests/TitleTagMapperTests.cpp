@@ -168,3 +168,27 @@ TEST(Mappers_TitleTagMapperTests, AnUnmappedTitleTakesTheTagOfItsNamesake)
 	EXPECT_EQ("Z01", mapper.getTagForTitle("d_nowhere", "", "Nowhere"));
 	EXPECT_EQ("Z02", mapper.getTagForTitle("d_svealand", "", "Sweden")); // SWE is taken
 }
+
+TEST(Mappers_TitleTagMapperTests, MappedTagNeverGenerates)
+{
+	std::stringstream input("link = { ck3 = k_sweden eu5 = SWE }");
+	mappers::TitleTagMapper mapper;
+	mapper.loadMappingRules(input);
+
+	EXPECT_FALSE(mapper.getMappedTag("k_norway"));
+	EXPECT_EQ("SWE", mapper.getMappedTag("k_sweden"));
+	EXPECT_FALSE(mapper.getMappedTag("d_uppland", "", "Sweden")); // SWE is taken.
+	EXPECT_EQ("Z00", mapper.generateTagFor("k_norway"));
+	EXPECT_EQ("Z00", mapper.getMappedTag("k_norway")); // Registered now.
+}
+
+TEST(Mappers_TitleTagMapperTests, ATagCanBeClaimedOnceOnly)
+{
+	mappers::TitleTagMapper mapper;
+
+	EXPECT_TRUE(mapper.claimTag("c_moskva", "MOS"));
+	EXPECT_TRUE(mapper.isTagUsed("MOS"));
+	EXPECT_FALSE(mapper.claimTag("d_moskva", "MOS"));
+	EXPECT_FALSE(mapper.claimTag("c_moskva", "VLA")); // c_moskva has its tag already.
+	EXPECT_EQ("MOS", mapper.getTagForTitle("c_moskva"));
+}

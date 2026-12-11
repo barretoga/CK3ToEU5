@@ -161,7 +161,21 @@ void EU5::World::setStartDate(const Configuration& configuration, const CK3::Wor
 
 void EU5::World::convertCK3World(const CK3::World& sourceWorld, const Configuration::ConfigBlock& config)
 {
-	countryManager.importCK3Realms(sourceWorld.getIndependentTitles(), titleTagMapper, provinceMapper);
+	{
+		// Tags first, but knowing who will hold land and where: a dry run of the location vote.
+		const auto surveyLand = [this](const std::map<std::string, std::shared_ptr<Country>>& provisionalCountries) {
+			Log(LogLevel::Info) << "-> Surveying who will hold land, before tags go out.";
+			LocationManager survey;
+			survey.assignLocations(provisionalCountries, provinceMapper, regionManager, defaultMapParser);
+		};
+		std::vector<VanillaHeirCandidate> vanillaCountries;
+		for (const auto& [tag, vanillaCountry]: vanillaSetup.getCountries())
+			vanillaCountries.emplace_back(CountryManager::describeVanillaCountry(tag, vanillaCountry));
+		const auto governmentOf = [this](const CK3::Title& title) {
+			return governmentMapper.getEU5GovernmentType(title.getHolderGovernment(), title.getName()).value_or("");
+		};
+		countryManager.importCK3Realms(sourceWorld.getIndependentTitles(), titleTagMapper, provinceMapper, surveyLand, vanillaCountries, governmentOf);
+	}
 	locationManager.assignLocations(countryManager.getCountries(), provinceMapper, regionManager, defaultMapParser);
 	countryManager.dropLandless();
 	locationManager.importPops(vanillaSetup.getPops(), cultureManager, regionManager, config.cultures == Configuration::CULTURES::Vanilla);
